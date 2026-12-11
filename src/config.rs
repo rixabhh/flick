@@ -420,7 +420,8 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let cfg = self.clone().normalized();
+        let mut cfg = self.clone().normalized();
+        cfg.api_keys.clear();
         write_json(&paths().config, &cfg)
     }
 }

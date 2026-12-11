@@ -17,7 +17,8 @@ dance. Built as a native Rust desktop app with [Slint](https://slint.dev).
   chosen provider, and replaces it in place.
 - **Bring your own key** — Google Gemini, Groq, OpenRouter, NVIDIA NIM, Cerebras,
   Mistral, SambaNova, Hugging Face, Together AI, OpenCode Zen, or any
-  OpenAI-compatible endpoint. Keys are stored locally and rotated automatically.
+  OpenAI-compatible endpoint. Keys live in the operating system credential
+  manager and are rotated automatically.
 - **Fast, keyboard-first** — native Rust input adapters keep the app light and
   avoid a browser runtime.
 - **Private by default** — no telemetry. Text is only sent to the provider you
@@ -54,7 +55,7 @@ cargo test --locked
 Run `target/release/flick.exe` on Windows or `target/release/flick` on macOS/Linux.
 Data lives in `~/.flick` (`%USERPROFILE%\.flick` on Windows):
 
-- `config.json` — provider, model, keys, behavior
+- `config.json` — non-secret provider, model, and behavior settings
 - `commands.json` — your commands
 - `analytics.json` — per-day command counts
 - `flick.log` — local log
@@ -66,6 +67,7 @@ Data lives in `~/.flick` (`%USERPROFILE%\.flick` on Windows):
 - `src/engine.rs` — native Windows raw-input engine
 - `src/engine_portable.rs` — macOS/Linux layout-aware trigger engine
 - `src/api.rs` / `src/providers.rs` — provider catalog and model calls
+- `src/secrets.rs` — OS-native credential storage and legacy key migration
 - `src/actions.rs` — grab, rewrite, replace, undo, clipboard flow
 - `src/win.rs` — Win32 clipboard, keystroke injection, tray
 - `src/win_portable.rs` — macOS/Linux clipboard, focus guard, and input injection
@@ -78,7 +80,7 @@ Data lives in `~/.flick` (`%USERPROFILE%\.flick` on Windows):
 - [x] Provider catalog, live model fetch, key rotation and retry
 - [x] Custom AI/local commands, search and analytics
 - [x] Frameless compact utility window, tray, pause/resume, hot-reload config
-- [ ] Reply composer (selection → tone → draft → copy/insert)
+- [x] Reply composer (selection → tone → draft → copy/verified insert)
 - [ ] Dictation (microphone capture, local or cloud transcription)
 - [ ] Global shortcuts with conflict validation
 - [ ] Local history, saved entries, copy last result

@@ -18,7 +18,7 @@ premium desktop utility.
 | --- | --- | --- | --- |
 | Typed `!command` detection | Implemented on Windows; portable adapter in verification | `trigger.rs`, `key_hook.rs` | Windows uses raw input; macOS/Linux use the isolated layout-aware listener and must pass native CI/runtime acceptance |
 | Safe capture/replace/undo | Partial | `active_target.rs`, `replacer.rs` | Content-free active-window identity and strict matching are implemented; protected-field handling and transaction wiring remain |
-| AI providers and key rotation | Implemented | `ai_client.rs` | Preserve provider coverage; move secrets from JSON to OS keychain |
+| AI providers and key rotation | Implemented | `ai_client.rs` | Provider coverage, rotation, native OS credential storage, and one-time plaintext migration are implemented |
 | Custom AI/local/shell commands | Implemented | `commands.rs` | Add import/export and stricter validation |
 | Tray, pause, analytics, updates | Implemented on Windows; partial elsewhere | `tray.rs`, `history.rs` | Analytics/config are portable; attach native tray and installer-aware update handling on macOS/Linux |
 | Fixed Slint surface system | In progress | Svelte companion surfaces | Implement the dimensions and interaction contract in `FLICK_UI_SPEC.md` |
@@ -28,7 +28,7 @@ premium desktop utility.
 | Global shortcut manager | Partial | `shortcuts.rs`, `key_hook.rs` | Pure Rust normalization, reserved-key checks, duplicate validation, and persisted defaults are implemented; recording UI and raw-input dispatch remain |
 | Smart context | Partial | Granola-style active-app context pattern | Bounded text shaping and transient vocabulary extraction are implemented; native accessibility capture, exclusions, permission UI, and OCR fallback remain |
 | Local history and saved items | Not implemented | `history.rs`, `History.svelte` | Add opt-in persistence, search, save, copy, clear, and limits |
-| Privacy/safety controls | Partial | `diagnostics.rs`, settings | Add exclusions, history policy, recording retention, key removal, and redacted diagnostics |
+| Privacy/safety controls | Partial | `diagnostics.rs`, settings | Provider credentials are in the OS store and Reply exclusions fail closed; add history policy, recording retention, credential removal, and redacted diagnostics |
 | Internationalization | Not implemented | `i18n.js` | Add typed localization catalog after core surfaces stabilize |
 | Release and platform coverage | In progress | workflows and release scripts | Native verify matrix and gated packaging exist for Windows x64, macOS ARM64/x64, and Linux x64; native CI, signing credentials, and runtime acceptance remain required before publishing |
 
@@ -62,5 +62,8 @@ premium desktop utility.
 - Windows rendered smoke testing verified the Settings surface at 560 x 440,
   Reply at 320 x 440, pinned Reply at 320 x 210, draft editing, copy feedback,
   and fail-closed insertion when the source target is unavailable.
+- A live migration moved legacy plaintext provider keys into Windows Credential
+  Manager, removed every key from serialized JSON, and reloaded the same key
+  count into the running Services UI without exposing credential contents.
 - New phases must add unit coverage for service logic and interaction coverage for
   critical selection, shortcut, clipboard, and persistence paths.

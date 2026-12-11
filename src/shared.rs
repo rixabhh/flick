@@ -63,7 +63,25 @@ impl Shared {
         for note in config::migrate_if_needed() {
             let _ = note;
         }
-        let config = Config::load().unwrap_or_default();
+        let mut config = Config::load().unwrap_or_default();
+        if !config.api_keys.is_empty() {
+            let plaintext_keys = config.api_keys.clone();
+            match crate::secrets::save_provider_keys(&config.provider, &plaintext_keys) {
+                Ok(()) => {
+                    config.api_keys.clear();
+                    let _ = config.save();
+                    config.api_keys = plaintext_keys;
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "Flick found a legacy plaintext API key but could not move it to the OS credential store: {error}. The original config was left unchanged."
+                    ));
+                }
+            }
+        } else {
+            config.api_keys =
+                crate::secrets::load_provider_keys(&config.provider).unwrap_or_default();
+        }
         let (commands, warnings) = config::load_commands();
         let analytics = Analytics::load();
         let mut shared = Self::new(config, commands, analytics);

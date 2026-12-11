@@ -17,6 +17,7 @@ mod engine;
 mod engine;
 mod providers;
 mod reply;
+mod secrets;
 mod shared;
 mod shortcuts;
 mod smart_context;
@@ -138,7 +139,11 @@ impl AppState {
 
     fn save_drafts(&self) {
         let mut s = self.shared.lock().unwrap();
-        s.config = self.cfg.lock().unwrap().clone();
+        let cfg = self.cfg.lock().unwrap().clone();
+        if let Err(error) = secrets::save_provider_keys(&cfg.provider, &cfg.api_keys) {
+            s.log(LogLevel::Error, error);
+        }
+        s.config = cfg;
         s.commands = self.commands.lock().unwrap().clone();
         let _ = s.save();
         if let Ok(analytics) = self.analytics.lock() {
@@ -759,6 +764,7 @@ fn run() -> Result<(), slint::PlatformError> {
                 let mut cfg = s.cfg.lock().unwrap();
                 cfg.provider = provider.id.to_string();
                 cfg.model = provider.default_model.to_string();
+                cfg.api_keys = secrets::load_provider_keys(provider.id).unwrap_or_default();
                 if !providers::needs_endpoint(provider.id) {
                     cfg.endpoint.clear();
                 }
