@@ -74,10 +74,7 @@ impl EngineHandle {
         if hwnd != 0 {
             unsafe {
                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                    hwnd as _,
-                    WM_CLOSE,
-                    0,
-                    0,
+                    hwnd as _, WM_CLOSE, 0, 0,
                 );
             }
         }
@@ -118,11 +115,8 @@ fn run_engine(shared: Arc<Mutex<Shared>>, core: Arc<Mutex<Core>>, hwnd_slot: Arc
         let mut c = core.lock().unwrap_or_else(|p| p.into_inner());
         c.formats = formats;
     }
-    let Some(hwnd) = win::create_engine_window(
-        Some(wnd_proc),
-        "FlickEngineWindow",
-        "Flick Engine",
-    ) else {
+    let Some(hwnd) = win::create_engine_window(Some(wnd_proc), "FlickEngineWindow", "Flick Engine")
+    else {
         shared::lock(&shared).log(LogLevel::Error, "Could not create the input window.");
         win::show_message_box(
             "Flick",
@@ -250,8 +244,16 @@ fn toggle_pause() {
         s.paused = !s.paused;
         let paused = s.paused;
         s.log(
-            if paused { LogLevel::Warn } else { LogLevel::Success },
-            if paused { "Paused. Triggers are ignored." } else { "Resumed." },
+            if paused {
+                LogLevel::Warn
+            } else {
+                LogLevel::Success
+            },
+            if paused {
+                "Paused. Triggers are ignored."
+            } else {
+                "Resumed."
+            },
         );
         s.toast(
             if paused { "Paused" } else { "Active" },
@@ -260,7 +262,11 @@ fn toggle_pause() {
             } else {
                 "Type a trigger after any text."
             },
-            if paused { ToastKind::Warning } else { ToastKind::Success },
+            if paused {
+                ToastKind::Warning
+            } else {
+                ToastKind::Success
+            },
         );
         paused
     };
@@ -270,7 +276,11 @@ fn toggle_pause() {
             hwnd,
             "Flick",
             if paused { "Paused." } else { "Active." },
-            if paused { ToastKind::Warning } else { ToastKind::Success },
+            if paused {
+                ToastKind::Warning
+            } else {
+                ToastKind::Success
+            },
         );
     }
 }
@@ -289,7 +299,12 @@ fn on_keystroke(vkey: u16, scan: u16) {
     };
     let (prefix, commands, paused, processing_shared) = {
         let s = shared::lock(shared);
-        (s.config.prefix.clone(), s.commands.clone(), s.paused, s.processing)
+        (
+            s.config.prefix.clone(),
+            s.commands.clone(),
+            s.paused,
+            s.processing,
+        )
     };
     let now = Instant::now();
 
@@ -392,11 +407,7 @@ fn on_keystroke(vkey: u16, scan: u16) {
     if let Some(index) = text.rfind(&translate_prefix) {
         let after = &text[index + translate_prefix.len()..];
         let count = after.chars().count();
-        if (2..=5).contains(&count)
-            && after
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric())
-        {
+        if (2..=5).contains(&count) && after.chars().all(|ch| ch.is_ascii_alphanumeric()) {
             let full = format!("translate:{}", after.to_lowercase());
             let len = format!("{prefix}{full}").chars().count();
             if best.as_ref().is_none_or(|(_, best_len)| len > *best_len) {
@@ -450,8 +461,9 @@ pub fn dispatch(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>, trigger: &
                     }
                     other if other.starts_with("translate:") => {
                         let lang = &other["translate:".len()..];
-                        let prompt =
-                            format!("Translate this text to {lang}. Return only the translated text.");
+                        let prompt = format!(
+                            "Translate this text to {lang}. Return only the translated text."
+                        );
                         actions::transform(&shared2, &core2, other, &prompt);
                     }
                     other => {
@@ -587,7 +599,5 @@ fn start_watcher(shared: Arc<Mutex<Shared>>, core: Arc<Mutex<Core>>) {
 
 /// Kept for the Settings page's "Test trigger" button in a future release.
 pub fn spawn_process(command: &str) -> std::io::Result<std::process::Child> {
-    ProcessCommand::new("cmd")
-        .args(["/C", command])
-        .spawn()
+    ProcessCommand::new("cmd").args(["/C", command]).spawn()
 }

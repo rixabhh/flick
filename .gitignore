@@ -1,5 +1,9 @@
-/target
+/target/
+/dist/
 **/*.rs.bk
 *.pdb
 .DS_Store
 Thumbs.db
+*.pfx
+*.p12
+*.key

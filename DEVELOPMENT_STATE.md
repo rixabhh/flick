@@ -16,11 +16,11 @@ premium desktop utility.
 
 | Capability | Rewrite status | Legacy reference | Required direction |
 | --- | --- | --- | --- |
-| Typed `!command` detection | Implemented | `trigger.rs`, `key_hook.rs` | Keep, then isolate behind platform input adapter |
+| Typed `!command` detection | Implemented on Windows; portable adapter in verification | `trigger.rs`, `key_hook.rs` | Windows uses raw input; macOS/Linux use the isolated layout-aware listener and must pass native CI/runtime acceptance |
 | Safe capture/replace/undo | Partial | `active_target.rs`, `replacer.rs` | Content-free active-window identity and strict matching are implemented; protected-field handling and transaction wiring remain |
 | AI providers and key rotation | Implemented | `ai_client.rs` | Preserve provider coverage; move secrets from JSON to OS keychain |
 | Custom AI/local/shell commands | Implemented | `commands.rs` | Add import/export and stricter validation |
-| Tray, pause, analytics, updates | Implemented on Windows | `tray.rs`, `history.rs` | Retain; add cross-platform adapters and UI parity |
+| Tray, pause, analytics, updates | Implemented on Windows; partial elsewhere | `tray.rs`, `history.rs` | Analytics/config are portable; attach native tray and installer-aware update handling on macOS/Linux |
 | Fixed Slint surface system | In progress | Svelte companion surfaces | Implement the dimensions and interaction contract in `FLICK_UI_SPEC.md` |
 | Reply composer | Not implemented | `composer.rs`, `ReplyComposer.svelte` | Port explicit selection capture, opt-in single-window context with preview/redaction, tone generation, edit/copy/verified insert, and shortcuts |
 | Dictation | Not implemented | `dictation.rs`, `dictation_provider.rs` | Port microphone capture, local/cloud transcription, Granola-style opt-in Smart context hints, cleanup, corrections, and insertion |
@@ -30,7 +30,7 @@ premium desktop utility.
 | Local history and saved items | Not implemented | `history.rs`, `History.svelte` | Add opt-in persistence, search, save, copy, clear, and limits |
 | Privacy/safety controls | Partial | `diagnostics.rs`, settings | Add exclusions, history policy, recording retention, key removal, and redacted diagnostics |
 | Internationalization | Not implemented | `i18n.js` | Add typed localization catalog after core surfaces stabilize |
-| Release and platform coverage | Not implemented | workflows and release scripts | Rebuild signed Windows/macOS/Linux pipelines after feature parity |
+| Release and platform coverage | In progress | workflows and release scripts | Native verify matrix and gated packaging exist for Windows x64, macOS ARM64/x64, and Linux x64; native CI, signing credentials, and runtime acceptance remain required before publishing |
 
 ## Delivery phases
 
@@ -50,6 +50,13 @@ premium desktop utility.
 ## Baseline verification
 
 - `cargo test`: 11 passed on Windows on 2026-12-11.
+- `cargo fmt --all --check`, workflow `actionlint`, and correctness/suspicious
+  Clippy gates passed locally on Windows on 2026-12-11.
+- Local unsigned package smoke build produced an 8.5 MB NSIS installer and a
+  9.8 MB MSI. Public tags remain gated on Authenticode, Developer ID signing,
+  Apple notarization, and successful native builds for all release targets.
+- A Windows-hosted Linux cross-check reached the expected native `fontconfig`
+  sysroot boundary; authoritative Linux/macOS compilation runs on native CI.
 - Current warnings are tracked technical debt; there are no baseline test failures.
 - New phases must add unit coverage for service logic and interaction coverage for
   critical selection, shortcut, clipboard, and persistence paths.

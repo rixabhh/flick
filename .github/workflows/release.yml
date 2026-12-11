@@ -1,0 +1,190 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  windows:
+    name: Package Windows x64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install packaging tools
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          cargo install cargo-packager --version 0.11.8 --locked
+      - name: Require Authenticode credentials for tagged releases
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CERTIFICATE) -or [string]::IsNullOrWhiteSpace($env:CERTIFICATE_PASSWORD)) {
+            throw 'Tagged Windows releases require WINDOWS_CERTIFICATE_PFX and WINDOWS_CERTIFICATE_PASSWORD.'
+          }
+      - name: Import Windows signing certificate
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $CertificatePath = Join-Path $env:RUNNER_TEMP 'flick-signing.pfx'
+          [IO.File]::WriteAllBytes($CertificatePath, [Convert]::FromBase64String($env:CERTIFICATE))
+          $Password = ConvertTo-SecureString $env:CERTIFICATE_PASSWORD -AsPlainText -Force
+          $Certificate = Import-PfxCertificate -FilePath $CertificatePath -CertStoreLocation Cert:\CurrentUser\My -Password $Password
+          if (-not $Certificate.Thumbprint) { throw 'The Windows signing certificate could not be imported.' }
+          "WINDOWS_CERT_THUMBPRINT=$($Certificate.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build release binary
+        run: cargo build --release --locked
+      - name: Sign release binary
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $SignTool) { throw 'signtool.exe was not found.' }
+          & $SignTool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /sha1 $env:WINDOWS_CERT_THUMBPRINT target\release\flick.exe
+          & $SignTool verify /pa /v target\release\flick.exe
+      - name: Build MSI and NSIS installers
+        run: cargo packager --release --formats wix,nsis
+      - name: Sign and verify installers
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse |
+            Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          $Installers = Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe', '.msi' }
+          if (-not $Installers) { throw 'No Windows installers were produced.' }
+          foreach ($Installer in $Installers) {
+            & $SignTool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /sha1 $env:WINDOWS_CERT_THUMBPRINT $Installer.FullName
+            & $SignTool verify /pa /v $Installer.FullName
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flick-windows-x64
+          path: dist/**
+          if-no-files-found: error
+
+  macos:
+    name: Package ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple Silicon
+            os: macos-26
+            artifact: flick-macos-arm64
+          - name: macOS Intel
+            os: macos-26-intel
+            artifact: flick-macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Require Apple signing and notarization credentials
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          test -n "$APPLE_CERTIFICATE" && test -n "$APPLE_CERTIFICATE_PASSWORD" \
+            && test -n "$APPLE_ID" && test -n "$APPLE_PASSWORD" && test -n "$APPLE_TEAM_ID" \
+            || { echo 'Tagged macOS releases require Apple Developer ID and notarization secrets.' >&2; exit 1; }
+      - name: Build signed and notarized app packages
+        env:
+          APPLE_CERTIFICATE: ${{ startsWith(github.ref, 'refs/tags/') && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ startsWith(github.ref, 'refs/tags/') && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ startsWith(github.ref, 'refs/tags/') && secrets.APPLE_TEAM_ID || '' }}
+        run: cargo packager --release --formats app,dmg
+      - name: Verify Apple signatures
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          found_app=0
+          for app in dist/*.app; do
+            test -e "$app" || continue
+            found_app=1
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+          test "$found_app" -eq 1 || { echo 'No macOS app bundle was produced.' >&2; exit 1; }
+          found_dmg=0
+          for dmg in dist/*.dmg; do
+            test -e "$dmg" || continue
+            found_dmg=1
+            xcrun stapler validate "$dmg"
+          done
+          test "$found_dmg" -eq 1 || { echo 'No notarized DMG was produced.' >&2; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/**
+          if-no-files-found: error
+
+  linux:
+    name: Package Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxtst-dev libxkbcommon-dev libfontconfig1-dev libdbus-1-dev \
+            libxcb1-dev libxcb-shape0-dev libxcb-xfixes0-dev libfuse2 patchelf pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Build AppImage and Debian package
+        run: cargo packager --release --formats appimage,deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flick-linux-x64
+          path: dist/**
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag matches Cargo version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)
+          test "v$version" = "${GITHUB_REF_NAME}" || {
+            echo "Tag ${GITHUB_REF_NAME} does not match Cargo version v$version" >&2
+            exit 1
+          }
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+      - name: Publish immutable release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag --generate-notes --title "Flick $GITHUB_REF_NAME"

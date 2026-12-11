@@ -4,8 +4,53 @@
 //! civil-date implementation instead of pulling in a date crate. Day numbers
 //! are days since 1970-01-01, using Howard Hinnant's algorithms.
 
-use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::SYSTEMTIME;
+#[cfg(windows)]
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+
+#[cfg(windows)]
+fn local_parts() -> (i32, u32, u32, u32, u32, u32) {
+    let mut st = SYSTEMTIME {
+        wYear: 0,
+        wMonth: 0,
+        wDayOfWeek: 0,
+        wDay: 0,
+        wHour: 0,
+        wMinute: 0,
+        wSecond: 0,
+        wMilliseconds: 0,
+    };
+    unsafe { GetLocalTime(&mut st) };
+    (
+        st.wYear as i32,
+        st.wMonth.max(1) as u32,
+        st.wDay.max(1) as u32,
+        st.wHour as u32,
+        st.wMinute as u32,
+        st.wSecond as u32,
+    )
+}
+
+#[cfg(unix)]
+fn local_parts() -> (i32, u32, u32, u32, u32, u32) {
+    unsafe {
+        let mut timestamp: libc::time_t = 0;
+        libc::time(&mut timestamp);
+        let mut local: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&timestamp, &mut local).is_null() {
+            return (1970, 1, 1, 0, 0, 0);
+        }
+        (
+            local.tm_year + 1900,
+            (local.tm_mon + 1).clamp(1, 12) as u32,
+            local.tm_mday.clamp(1, 31) as u32,
+            local.tm_hour.clamp(0, 23) as u32,
+            local.tm_min.clamp(0, 59) as u32,
+            local.tm_sec.clamp(0, 60) as u32,
+        )
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LocalDate {
@@ -16,22 +61,8 @@ pub struct LocalDate {
 
 impl LocalDate {
     pub fn today() -> Self {
-        let mut st = SYSTEMTIME {
-            wYear: 0,
-            wMonth: 0,
-            wDayOfWeek: 0,
-            wDay: 0,
-            wHour: 0,
-            wMinute: 0,
-            wSecond: 0,
-            wMilliseconds: 0,
-        };
-        unsafe { GetLocalTime(&mut st) };
-        Self {
-            year: st.wYear as i32,
-            month: st.wMonth.max(1) as u32,
-            day: st.wDay.max(1) as u32,
-        }
+        let (year, month, day, _, _, _) = local_parts();
+        Self { year, month, day }
     }
 
     pub fn from_days(days: i64) -> Self {
@@ -163,29 +194,13 @@ pub fn civil_from_days(days: i64) -> (i32, u32, u32) {
     let mp = (5 * doy + 2) / 153; // [0, 11]
     let d = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
     let m = mp + if mp < 10 { 3 } else { -9 }; // [1, 12]
-    (
-        (y + i64::from(m <= 2)) as i32,
-        m as u32,
-        d as u32,
-    )
+    ((y + i64::from(m <= 2)) as i32, m as u32, d as u32)
 }
 
 /// A compact human string for logs: `14:03:22`.
 pub fn now_clock() -> String {
-    // Using the wall clock rather than a monotonic timer keeps the log in
-    // step with the tray notification timestamps users see elsewhere.
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let day_secs = secs % 86_400;
-    format!(
-        "{:02}:{:02}:{:02}",
-        day_secs / 3600,
-        (day_secs % 3600) / 60,
-        day_secs % 60
-    )
+    let (_, _, _, hour, minute, second) = local_parts();
+    format!("{hour:02}:{minute:02}:{second:02}")
 }
 
 #[cfg(test)]

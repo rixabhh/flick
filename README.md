@@ -2,7 +2,7 @@
 
 **Stay in flow. Say it better.**
 
-A private, AI-powered writing companion for Windows. Select text anywhere, type a
+A private, AI-powered writing companion for Windows, macOS, and Linux. Select text anywhere, type a
 short command, and Flick rewrites it in place — no tab switching, no copy-paste
 dance. Built as a native Rust desktop app with [Slint](https://slint.dev).
 
@@ -18,8 +18,8 @@ dance. Built as a native Rust desktop app with [Slint](https://slint.dev).
 - **Bring your own key** — Google Gemini, Groq, OpenRouter, NVIDIA NIM, Cerebras,
   Mistral, SambaNova, Hugging Face, Together AI, OpenCode Zen, or any
   OpenAI-compatible endpoint. Keys are stored locally and rotated automatically.
-- **Fast, keyboard-first** — starts with Windows if you want, lives in the tray,
-  and pauses with one click.
+- **Fast, keyboard-first** — native Rust input adapters keep the app light and
+  avoid a browser runtime.
 - **Private by default** — no telemetry. Text is only sent to the provider you
   configure, and only when you run a command.
 
@@ -39,16 +39,20 @@ dance. Built as a native Rust desktop app with [Slint](https://slint.dev).
 Local commands insert fixed text instead of calling a model. Create and edit
 commands on the **Commands** page.
 
-## Build
+## Build and platform prerequisites
 
-Requires Rust 1.85+ (edition 2024) and the MSVC toolchain.
+Requires stable Rust with edition 2024 support. Windows uses the MSVC toolchain.
+macOS global triggers require Accessibility permission. Linux builds require
+X11 development libraries; the current global listener supports X11 sessions,
+while Wayland global-input support remains a release blocker.
 
 ```bash
 cargo build --release
-./target/release/flick.exe
+cargo test --locked
 ```
 
-Data lives in `%USERPROFILE%\.flick`:
+Run `target/release/flick.exe` on Windows or `target/release/flick` on macOS/Linux.
+Data lives in `~/.flick` (`%USERPROFILE%\.flick` on Windows):
 
 - `config.json` — provider, model, keys, behavior
 - `commands.json` — your commands
@@ -59,10 +63,12 @@ Data lives in `%USERPROFILE%\.flick`:
 
 - `src/main.rs` — Slint window, state, callbacks
 - `src/ui/app.slint` — the whole interface
-- `src/engine.rs` — raw keyboard hook, trigger buffer, command execution
+- `src/engine.rs` — native Windows raw-input engine
+- `src/engine_portable.rs` — macOS/Linux layout-aware trigger engine
 - `src/api.rs` / `src/providers.rs` — provider catalog and model calls
 - `src/actions.rs` — grab, rewrite, replace, undo, clipboard flow
 - `src/win.rs` — Win32 clipboard, keystroke injection, tray
+- `src/win_portable.rs` — macOS/Linux clipboard, focus guard, and input injection
 - `src/config.rs` / `src/shared.rs` — persistence, logs, toasts
 - `src/analytics.rs` — command analytics
 
@@ -77,6 +83,19 @@ Data lives in `%USERPROFILE%\.flick`:
 - [ ] Global shortcuts with conflict validation
 - [ ] Local history, saved entries, copy last result
 - [ ] Diagnostics export, app exclusions, import/export commands
+
+## Downloads and releases
+
+The release workflow builds native artifacts on each operating system:
+
+- Windows x64: signed NSIS `.exe` and WiX `.msi`
+- macOS: signed and notarized `.app` and `.dmg` for Apple Silicon and Intel
+- Linux x64: `.AppImage` and `.deb`
+
+Manual workflow runs create test packages but do not publish a release. A `v*`
+tag only publishes after every native build succeeds, the tag matches the Cargo
+version, Windows Authenticode secrets are present, Apple Developer ID signing and
+notarization succeed, and SHA-256 checksums are generated.
 
 ## License
 

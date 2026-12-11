@@ -4,7 +4,9 @@
 //! `{ "version": "1.1.0", "url": "https://…/Flick.exe", "notes": "…" }`.
 
 use serde::Deserialize;
+#[cfg(windows)]
 use std::io::Write;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -100,6 +102,7 @@ pub fn version_newer(candidate: &str, current: &str) -> bool {
 
 /// Download the new executable and schedule the swap. The caller must exit
 /// immediately afterwards.
+#[cfg(windows)]
 pub fn download_and_install(info: &UpdateInfo) -> Result<PathBuf, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(300))
@@ -111,7 +114,10 @@ pub fn download_and_install(info: &UpdateInfo) -> Result<PathBuf, String> {
         .send()
         .map_err(|e| format!("Download failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("Download failed with HTTP {}.", resp.status().as_u16()));
+        return Err(format!(
+            "Download failed with HTTP {}.",
+            resp.status().as_u16()
+        ));
     }
     let bytes = resp.bytes().map_err(|e| format!("Download failed: {e}"))?;
     if bytes.len() < 64 || &bytes[..2] != b"MZ" {
@@ -156,4 +162,9 @@ pub fn download_and_install(info: &UpdateInfo) -> Result<PathBuf, String> {
         .spawn()
         .map_err(|e| format!("Could not start the updater: {e}"))?;
     Ok(new_exe)
+}
+
+#[cfg(not(windows))]
+pub fn download_and_install(_info: &UpdateInfo) -> Result<PathBuf, String> {
+    Err("In-app installation is not available on this platform yet. Download the signed package from the release page.".to_string())
 }

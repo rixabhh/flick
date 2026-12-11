@@ -4,7 +4,7 @@
 //! exactly like the original app, so a bad key cannot wedge every request.
 
 use crate::config::{Config, SYSTEM_PROMPT_PREFIX};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::sync::OnceLock;
@@ -79,8 +79,10 @@ impl KeyManager {
 
     pub fn report_rate_limit(&mut self, key: &str, seconds: u64) {
         let cooldown = seconds.clamp(1, 600);
-        self.rate_limited
-            .insert(key.to_string(), Instant::now() + Duration::from_secs(cooldown));
+        self.rate_limited.insert(
+            key.to_string(),
+            Instant::now() + Duration::from_secs(cooldown),
+        );
     }
 
     pub fn mark_invalid(&mut self, key: &str) {
@@ -109,11 +111,7 @@ impl KeyManager {
     pub fn rate_limited_count(&self, keys: &[String]) -> usize {
         let now = Instant::now();
         keys.iter()
-            .filter(|k| {
-                self.rate_limited
-                    .get(*k)
-                    .is_some_and(|until| *until > now)
-            })
+            .filter(|k| self.rate_limited.get(*k).is_some_and(|until| *until > now))
             .count()
     }
 }
@@ -185,9 +183,7 @@ fn parse_api_error(body: &str) -> (String, String) {
         return (String::new(), s.to_string());
     }
     (
-        err.get("code")
-            .map(value_to_string)
-            .unwrap_or_default(),
+        err.get("code").map(value_to_string).unwrap_or_default(),
         err.get("message")
             .and_then(Value::as_str)
             .unwrap_or("")
@@ -506,7 +502,10 @@ fn http_failure(status: u16, body: &str, retry_after: Option<u64>, model: &str) 
             FailureKind::Server,
             "Server error. Could not reach the API.",
         ),
-        _ => Failure::new(FailureKind::Other, "Request failed. Check your settings in Services."),
+        _ => Failure::new(
+            FailureKind::Other,
+            "Request failed. Check your settings in Services.",
+        ),
     };
     failure.retry_after = retry_after;
     if status == 400 || status == 422 {
@@ -534,7 +533,10 @@ fn http_failure(status: u16, body: &str, retry_after: Option<u64>, model: &str) 
         failure.message = if detail.is_empty() {
             "Request failed. Check your settings in Services.".to_string()
         } else {
-            format!("Request failed: {}", detail.chars().take(160).collect::<String>())
+            format!(
+                "Request failed: {}",
+                detail.chars().take(160).collect::<String>()
+            )
         };
     }
     if status == 404 || code == "model_not_found" {
@@ -585,11 +587,16 @@ pub fn call_api(
                     )
                 } else if let Some(last) = tried.iter().next() {
                     let hint = if last.len() >= 4 {
-                        format!("\u{2022}\u{2022}\u{2022}\u{2022}{}", &last[last.len() - 4..])
+                        format!(
+                            "\u{2022}\u{2022}\u{2022}\u{2022}{}",
+                            &last[last.len() - 4..]
+                        )
                     } else {
                         "key".to_string()
                     };
-                    format!("API key was rejected by the provider ({hint}). Check your key in Services.")
+                    format!(
+                        "API key was rejected by the provider ({hint}). Check your key in Services."
+                    )
                 } else {
                     format!(
                         "All API keys were rejected by the provider. Check your keys, and that '{}' is available to them.",
@@ -618,10 +625,7 @@ pub fn call_api(
                 endpoint
             };
             if endpoint.is_empty() {
-                return (
-                    None,
-                    Some("Add an endpoint URL in Services.".to_string()),
-                );
+                return (None, Some("Add an endpoint URL in Services.".to_string()));
             }
             call_openai_compatible(cfg, &key, text, &system, endpoint)
         };
@@ -737,9 +741,8 @@ fn fetch_gemini_models(
     let mut seen = HashSet::new();
     let mut page_token: Option<String> = None;
     for _ in 0..3 {
-        let mut url = String::from(
-            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
-        );
+        let mut url =
+            String::from("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
         if let Some(token) = &page_token {
             url.push_str("&pageToken=");
             url.push_str(&urlencode(token));

@@ -164,19 +164,39 @@ pub fn default_spinner() -> String {
 }
 
 pub fn default_composer_shortcut() -> String {
-    if cfg!(target_os = "macos") { "Cmd+Shift+Space" } else { "Ctrl+Shift+Space" }.into()
+    if cfg!(target_os = "macos") {
+        "Cmd+Shift+Space"
+    } else {
+        "Ctrl+Shift+Space"
+    }
+    .into()
 }
 
 pub fn default_dictation_shortcut() -> String {
-    if cfg!(target_os = "macos") { "Cmd+Space" } else { "Ctrl+Space" }.into()
+    if cfg!(target_os = "macos") {
+        "Cmd+Space"
+    } else {
+        "Ctrl+Space"
+    }
+    .into()
 }
 
 pub fn default_copy_last_result_shortcut() -> String {
-    if cfg!(target_os = "macos") { "Cmd+Alt+C" } else { "Ctrl+Alt+C" }.into()
+    if cfg!(target_os = "macos") {
+        "Cmd+Alt+C"
+    } else {
+        "Ctrl+Alt+C"
+    }
+    .into()
 }
 
 pub fn default_paste_plain_text_shortcut() -> String {
-    if cfg!(target_os = "macos") { "Cmd+Alt+V" } else { "Ctrl+Alt+V" }.into()
+    if cfg!(target_os = "macos") {
+        "Cmd+Alt+V"
+    } else {
+        "Ctrl+Alt+V"
+    }
+    .into()
 }
 
 pub fn default_model_for(provider: &str) -> &'static str {
@@ -245,10 +265,22 @@ impl Config {
         }
         self.update_feed = self.update_feed.trim().to_string();
         let bindings = crate::shortcuts::validate_bindings(&[
-            (crate::shortcuts::ShortcutAction::Reply, &self.composer_shortcut),
-            (crate::shortcuts::ShortcutAction::Dictation, &self.dictation_shortcut),
-            (crate::shortcuts::ShortcutAction::CopyLastResult, &self.copy_last_result_shortcut),
-            (crate::shortcuts::ShortcutAction::PastePlainText, &self.paste_plain_text_shortcut),
+            (
+                crate::shortcuts::ShortcutAction::Reply,
+                &self.composer_shortcut,
+            ),
+            (
+                crate::shortcuts::ShortcutAction::Dictation,
+                &self.dictation_shortcut,
+            ),
+            (
+                crate::shortcuts::ShortcutAction::CopyLastResult,
+                &self.copy_last_result_shortcut,
+            ),
+            (
+                crate::shortcuts::ShortcutAction::PastePlainText,
+                &self.paste_plain_text_shortcut,
+            ),
         ]);
         if let Ok(bindings) = bindings {
             self.composer_shortcut = bindings[0].clone();
@@ -358,11 +390,11 @@ impl Config {
         if !path.exists() {
             return Ok(Self::default());
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("Cannot read config.json: {e}"))?;
+        let text =
+            fs::read_to_string(&path).map_err(|e| format!("Cannot read config.json: {e}"))?;
         let text = text.trim_start_matches('\u{feff}');
-        let value: Value = serde_json::from_str(text)
-            .map_err(|e| format!("config.json parse error: {e}"))?;
+        let value: Value =
+            serde_json::from_str(text).map_err(|e| format!("config.json parse error: {e}"))?;
         Self::from_value(value)
     }
 
@@ -390,10 +422,7 @@ fn parse_commands_value(v: Value, warnings: &mut Vec<String>) -> Vec<Command> {
             warnings.push("Skipped a command with an invalid trigger.".to_string());
             continue;
         }
-        let raw_kind = obj
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or(KIND_AI);
+        let raw_kind = obj.get("type").and_then(Value::as_str).unwrap_or(KIND_AI);
         let Some(kind) = CommandKind::parse(raw_kind) else {
             warnings.push(format!("Skipped '{trigger}' with an unsupported type."));
             continue;
@@ -419,7 +448,9 @@ fn parse_commands_value(v: Value, warnings: &mut Vec<String>) -> Vec<Command> {
             continue;
         }
         if let Some(existing) = out.iter_mut().find(|c| c.trigger == cmd.trigger) {
-            warnings.push(format!("Duplicate trigger '{trigger}'; using the last one."));
+            warnings.push(format!(
+                "Duplicate trigger '{trigger}'; using the last one."
+            ));
             *existing = cmd;
         } else {
             out.push(cmd);
@@ -433,11 +464,10 @@ pub fn try_load_commands() -> Result<(Vec<Command>, Vec<String>), String> {
     if !path.exists() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let text =
-        fs::read_to_string(&path).map_err(|e| format!("Cannot read commands.json: {e}"))?;
+    let text = fs::read_to_string(&path).map_err(|e| format!("Cannot read commands.json: {e}"))?;
     let text = text.trim_start_matches('\u{feff}');
-    let value: Value = serde_json::from_str(text)
-        .map_err(|e| format!("commands.json parse error: {e}"))?;
+    let value: Value =
+        serde_json::from_str(text).map_err(|e| format!("commands.json parse error: {e}"))?;
     let mut warnings = Vec::new();
     let commands = parse_commands_value(value, &mut warnings);
     Ok((commands, warnings))
@@ -590,7 +620,12 @@ pub fn append_log(line: &str) {
 pub fn open_data_folder() {
     let p = paths();
     let _ = fs::create_dir_all(&p.dir);
+    #[cfg(windows)]
     let _ = std::process::Command::new("explorer.exe")
         .arg(&p.dir)
         .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&p.dir).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(&p.dir).spawn();
 }

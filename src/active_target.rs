@@ -89,7 +89,18 @@ fn window_title(hwnd: windows_sys::Win32::Foundation::HWND) -> String {
 
 #[cfg(not(target_os = "windows"))]
 pub fn get() -> Option<ActiveTarget> {
-    None
+    let active = active_win_pos_rs::get_active_window().ok()?;
+    let app_name = active.app_name.trim().to_ascii_lowercase();
+    if app_name.is_empty() {
+        return None;
+    }
+    Some(ActiveTarget {
+        app_name,
+        title: active.title.to_ascii_lowercase(),
+        process_path: active.process_path.to_string_lossy().to_ascii_lowercase(),
+        process_id: active.process_id,
+        window_id: active.window_id,
+    })
 }
 
 #[cfg(test)]

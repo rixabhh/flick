@@ -14,31 +14,29 @@ use windows_sys::Win32::System::DataExchange::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{
-    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
 use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx, HKL, INPUT,
-    INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
+    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, HKL, INPUT, INPUT_KEYBOARD, KEYBDINPUT,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, ToUnicodeEx, VIRTUAL_KEY,
 };
 use windows_sys::Win32::UI::Input::{
-    GetRawInputData, RegisterRawInputDevices, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
-    RIDEV_INPUTSINK, RID_INPUT, RIM_TYPEKEYBOARD,
+    GetRawInputData, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
+    RIM_TYPEKEYBOARD, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_ERROR,
-    NIIF_INFO, NIIF_NOSOUND, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_ERROR, NIIF_INFO, NIIF_NOSOUND,
+    NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu,
-    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
-    LoadIconW, LoadImageW, MessageBoxW, PostMessageW, RegisterClassExW,
-    FindWindowW, SetForegroundWindow, ShowWindow, TrackPopupMenu, TranslateMessage,
-    CW_USEDEFAULT, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_LOADFROMFILE,
-    MB_ICONERROR, MB_ICONWARNING, MF_SEPARATOR, MF_STRING, MSG,
-    SW_MINIMIZE, TPM_RIGHTBUTTON, WM_KEYDOWN,
-    WM_SYSKEYDOWN, WNDCLASSEXW, WNDPROC,
+    AppendMenuW, CW_USEDEFAULT, CreatePopupMenu, CreateWindowExW, DestroyMenu, DispatchMessageW,
+    FindWindowW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
+    IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_LOADFROMFILE, LoadIconW, LoadImageW,
+    MB_ICONERROR, MB_ICONWARNING, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW,
+    RegisterClassExW, SW_MINIMIZE, SetForegroundWindow, ShowWindow, TPM_RIGHTBUTTON,
+    TrackPopupMenu, TranslateMessage, WM_KEYDOWN, WM_SYSKEYDOWN, WNDCLASSEXW, WNDPROC,
     WS_OVERLAPPEDWINDOW,
 };
 
@@ -81,7 +79,9 @@ pub fn wide(s: &str) -> Vec<u16> {
 pub fn register_clipboard_formats() -> ClipboardFormats {
     unsafe {
         ClipboardFormats {
-            exclude: RegisterClipboardFormatW(wide("ExcludeClipboardContentFromMonitorProcessing").as_ptr()),
+            exclude: RegisterClipboardFormatW(
+                wide("ExcludeClipboardContentFromMonitorProcessing").as_ptr(),
+            ),
             no_history: RegisterClipboardFormatW(wide("CanIncludeInClipboardHistory").as_ptr()),
             no_cloud: RegisterClipboardFormatW(wide("CanUploadToCloudClipboard").as_ptr()),
         }
@@ -355,7 +355,8 @@ fn attach_to_foreground() -> (isize, u32, bool) {
     }
     let fg_tid = unsafe { GetWindowThreadProcessId(fg as HWND, std::ptr::null_mut()) };
     let our_tid = unsafe { GetCurrentThreadId() };
-    let attached = fg_tid != 0 && fg_tid != our_tid
+    let attached = fg_tid != 0
+        && fg_tid != our_tid
         && unsafe { AttachThreadInput(our_tid, fg_tid, TRUE) } != 0;
     (fg, fg_tid, attached)
 }
@@ -420,12 +421,7 @@ pub fn grab_field_text(
     (result, prev, prev_extra)
 }
 
-pub fn paste_text(
-    text: &str,
-    owner: isize,
-    key_delay_ms: u32,
-    formats: ClipboardFormats,
-) -> bool {
+pub fn paste_text(text: &str, owner: isize, key_delay_ms: u32, formats: ClipboardFormats) -> bool {
     let (fg, fg_tid, attached) = attach_to_foreground();
     if fg == 0 {
         return false;
@@ -472,7 +468,15 @@ pub fn vkey_to_chars(vkey: u16, scan_code: u16) -> Vec<char> {
     unsafe {
         GetKeyboardState(key_state.as_mut_ptr());
     }
-    for mod_vk in [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL] {
+    for mod_vk in [
+        VK_SHIFT,
+        VK_CONTROL,
+        VK_MENU,
+        VK_LSHIFT,
+        VK_RSHIFT,
+        VK_LCONTROL,
+        VK_RCONTROL,
+    ] {
         let down = unsafe { GetAsyncKeyState(mod_vk as i32) } & (0x8000u16 as i16) != 0;
         key_state[mod_vk as usize] = if down { 0x80 } else { 0 };
     }
@@ -789,13 +793,26 @@ pub fn show_tray_menu(hwnd: isize, paused: bool) {
             menu,
             MF_STRING,
             MENU_PAUSE,
-            wide(if paused { "Resume Flick" } else { "Pause Flick" }).as_ptr(),
+            wide(if paused {
+                "Resume Flick"
+            } else {
+                "Pause Flick"
+            })
+            .as_ptr(),
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
         AppendMenuW(menu, MF_STRING, MENU_EXIT, wide("Exit Flick").as_ptr());
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
-        TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd as HWND, std::ptr::null());
+        TrackPopupMenu(
+            menu,
+            TPM_RIGHTBUTTON,
+            pt.x,
+            pt.y,
+            0,
+            hwnd as HWND,
+            std::ptr::null(),
+        );
         DestroyMenu(menu);
         PostMessageW(hwnd as HWND, 0, 0, 0);
     }
@@ -847,11 +864,7 @@ pub fn register_raw_input(hwnd: isize) -> bool {
             dwFlags: RIDEV_INPUTSINK,
             hwndTarget: hwnd as HWND,
         };
-        RegisterRawInputDevices(
-            &rid,
-            1,
-            std::mem::size_of::<RAWINPUTDEVICE>() as u32,
-        ) != 0
+        RegisterRawInputDevices(&rid, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) != 0
     }
 }
 

@@ -14,7 +14,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const MAX_SPINNER_SECONDS: u64 = 45;
-const ANIMATED_FRAMES: [&str; 4] = ["\u{2022}  ", "\u{2022}\u{2022} ", "\u{2022}\u{2022}\u{2022}", "   "];
+const ANIMATED_FRAMES: [&str; 4] = [
+    "\u{2022}  ",
+    "\u{2022}\u{2022} ",
+    "\u{2022}\u{2022}\u{2022}",
+    "   ",
+];
 
 struct Env {
     cfg: Config,
@@ -76,11 +81,7 @@ pub fn notify(
     state.notify("Flick", message, kind);
 }
 
-fn restore_clipboard(
-    env: &Env,
-    prev_text: &Option<String>,
-    prev_extra: &[(u32, Vec<u8>)],
-) {
+fn restore_clipboard(env: &Env, prev_text: &Option<String>, prev_extra: &[(u32, Vec<u8>)]) {
     if prev_text.is_none() && prev_extra.is_empty() {
         return;
     }
@@ -100,7 +101,10 @@ fn put_result_on_clipboard(env: &Env, text: &str) -> bool {
 }
 
 fn strip_trigger_case_insensitive(full_text: &str, trigger_full: &str) -> String {
-    if full_text.to_lowercase().ends_with(&trigger_full.to_lowercase()) {
+    if full_text
+        .to_lowercase()
+        .ends_with(&trigger_full.to_lowercase())
+    {
         let keep = full_text
             .chars()
             .count()
@@ -121,7 +125,10 @@ fn strip_exact_suffix<'a>(full_text: &'a str, suffix: &str) -> Option<&'a str> {
 }
 
 /// Wait for the API channel without ever blocking the engine message thread.
-fn recv_result(rx: &Receiver<(Option<String>, Option<String>)>, timeout: Duration) -> Option<(Option<String>, Option<String>)> {
+fn recv_result(
+    rx: &Receiver<(Option<String>, Option<String>)>,
+    timeout: Duration,
+) -> Option<(Option<String>, Option<String>)> {
     rx.recv_timeout(timeout).ok()
 }
 
@@ -168,7 +175,10 @@ pub fn transform(
         let mut s = shared::lock(shared);
         s.log(
             crate::shared::LogLevel::Info,
-            format!("Transforming {input_text_len} chars with !{trigger_name}", input_text_len = input_text.chars().count()),
+            format!(
+                "Transforming {input_text_len} chars with !{trigger_name}",
+                input_text_len = input_text.chars().count()
+            ),
         );
     }
 
@@ -225,14 +235,17 @@ pub fn transform(
         }
     }
 
-
-
     loop {
         if started.elapsed() > Duration::from_secs(MAX_SPINNER_SECONDS) {
             timed_out = true;
             break;
         }
-        if core.lock().unwrap_or_else(|p| p.into_inner()).abort.load(Ordering::Relaxed) {
+        if core
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .abort
+            .load(Ordering::Relaxed)
+        {
             aborted = true;
             break;
         }
@@ -240,7 +253,8 @@ pub fn transform(
             window_changed = true;
             break;
         }
-        if spinner_active && spinner_mode == "animated" && last_frame.elapsed() >= spinner_interval {
+        if spinner_active && spinner_mode == "animated" && last_frame.elapsed() >= spinner_interval
+        {
             if !win::modifiers_down() {
                 let glyph = ANIMATED_FRAMES[frame % ANIMATED_FRAMES.len()];
                 if win::replace_last_chars(glyph, 3, hwnd) {
@@ -280,11 +294,17 @@ pub fn transform(
         }
     }
 
-    let (result, error_reason) = api_result.unwrap_or((None, Some("Transform timed out.".to_string())));
+    let (result, error_reason) =
+        api_result.unwrap_or((None, Some("Transform timed out.".to_string())));
     let mut leave_on_clipboard = false;
 
     if timed_out {
-        if core.lock().unwrap_or_else(|p| p.into_inner()).abort.load(Ordering::Relaxed) {
+        if core
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .abort
+            .load(Ordering::Relaxed)
+        {
             if let Some(result) = &result {
                 if put_result_on_clipboard(&env, result) {
                     notify(
@@ -323,7 +343,12 @@ pub fn transform(
                             ToastKind::Warning,
                         );
                     } else {
-                        notify(shared, core, "Could not insert the result. Try again.", ToastKind::Error);
+                        notify(
+                            shared,
+                            core,
+                            "Could not insert the result. Try again.",
+                            ToastKind::Error,
+                        );
                     }
                     leave_on_clipboard = true;
                 }
@@ -392,7 +417,12 @@ pub fn transform(
                         ToastKind::Warning,
                     );
                 } else {
-                    notify(shared, core, "Could not insert the result. Try again.", ToastKind::Error);
+                    notify(
+                        shared,
+                        core,
+                        "Could not insert the result. Try again.",
+                        ToastKind::Error,
+                    );
                 }
                 leave_on_clipboard = true;
             }
@@ -456,7 +486,12 @@ pub fn undo(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>) {
         .load(Ordering::Relaxed);
     if aborted {
         restore_clipboard(&env, &prev_clip, &prev_extra);
-        notify(shared, core, "Cancelled \u{2014} you were typing.", ToastKind::Info);
+        notify(
+            shared,
+            core,
+            "Cancelled \u{2014} you were typing.",
+            ToastKind::Info,
+        );
         return;
     }
     if win::paste_text(&original, env.engine_hwnd, env.key_delay, env.formats) {
@@ -472,18 +507,19 @@ pub fn undo(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>) {
     restore_clipboard(&env, &prev_clip, &prev_extra);
 }
 
-pub fn clipboard_command(
-    shared: &Arc<Mutex<Shared>>,
-    core: &Arc<Mutex<Core>>,
-    command: &str,
-) {
+pub fn clipboard_command(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>, command: &str) {
     let env = env(shared, core);
     let trigger_full = format!("{}{}", env.cfg.prefix, command);
     let (full_text, prev_clip, prev_extra) =
         win::grab_field_text(env.engine_hwnd, env.key_delay, env.formats);
     let Some(full_text) = full_text else {
         restore_clipboard(&env, &prev_clip, &prev_extra);
-        notify(shared, core, "Could not read the text in this field.", ToastKind::Warning);
+        notify(
+            shared,
+            core,
+            "Could not read the text in this field.",
+            ToastKind::Warning,
+        );
         return;
     };
     let Some(before_raw) = strip_exact_suffix(&full_text, &trigger_full) else {
@@ -491,7 +527,10 @@ pub fn clipboard_command(
         notify(
             shared,
             core,
-            format!("{}{command} only works at the end of the text.", env.cfg.prefix),
+            format!(
+                "{}{command} only works at the end of the text.",
+                env.cfg.prefix
+            ),
             ToastKind::Warning,
         );
         return;
@@ -504,7 +543,12 @@ pub fn clipboard_command(
         .load(Ordering::Relaxed)
     {
         restore_clipboard(&env, &prev_clip, &prev_extra);
-        notify(shared, core, "Cancelled \u{2014} you were typing.", ToastKind::Info);
+        notify(
+            shared,
+            core,
+            "Cancelled \u{2014} you were typing.",
+            ToastKind::Info,
+        );
         return;
     }
     core.lock()
@@ -527,7 +571,12 @@ pub fn clipboard_command(
                     ToastKind::Success,
                 );
             } else {
-                notify(shared, core, format!("{}copy failed.", env.cfg.prefix), ToastKind::Error);
+                notify(
+                    shared,
+                    core,
+                    format!("{}copy failed.", env.cfg.prefix),
+                    ToastKind::Error,
+                );
             }
         }
         "cut" => {
@@ -545,7 +594,12 @@ pub fn clipboard_command(
                     ToastKind::Success,
                 );
             } else {
-                notify(shared, core, format!("{}cut failed.", env.cfg.prefix), ToastKind::Error);
+                notify(
+                    shared,
+                    core,
+                    format!("{}cut failed.", env.cfg.prefix),
+                    ToastKind::Error,
+                );
             }
         }
         "paste" => {
@@ -564,7 +618,12 @@ pub fn clipboard_command(
                     env.key_delay,
                     env.formats,
                 ) {
-                    notify(shared, core, format!("{}paste failed.", env.cfg.prefix), ToastKind::Error);
+                    notify(
+                        shared,
+                        core,
+                        format!("{}paste failed.", env.cfg.prefix),
+                        ToastKind::Error,
+                    );
                 }
             } else {
                 let _ = win::paste_text(&text_before, env.engine_hwnd, env.key_delay, env.formats);
@@ -612,7 +671,12 @@ pub fn replacer(
         win::grab_field_text(env.engine_hwnd, env.key_delay, env.formats);
     let Some(full_text) = full_text else {
         restore_clipboard(&env, &prev_clip, &prev_extra);
-        notify(shared, core, "Could not read the text in this field.", ToastKind::Warning);
+        notify(
+            shared,
+            core,
+            "Could not read the text in this field.",
+            ToastKind::Warning,
+        );
         return;
     };
     let Some(before) = strip_exact_suffix(&full_text, &trigger_full) else {
@@ -620,7 +684,10 @@ pub fn replacer(
         notify(
             shared,
             core,
-            format!("{}{trigger_name} only works at the end of the text.", env.cfg.prefix),
+            format!(
+                "{}{trigger_name} only works at the end of the text.",
+                env.cfg.prefix
+            ),
             ToastKind::Warning,
         );
         return;
@@ -636,7 +703,12 @@ pub fn replacer(
         .load(Ordering::Relaxed)
     {
         restore_clipboard(&env, &prev_clip, &prev_extra);
-        notify(shared, core, "Cancelled \u{2014} you were typing.", ToastKind::Info);
+        notify(
+            shared,
+            core,
+            "Cancelled \u{2014} you were typing.",
+            ToastKind::Info,
+        );
         return;
     }
 
@@ -666,7 +738,12 @@ pub fn replacer(
                     ToastKind::Info,
                 );
             } else {
-                notify(shared, core, "You kept typing; replacement could not be saved.", ToastKind::Error);
+                notify(
+                    shared,
+                    core,
+                    "You kept typing; replacement could not be saved.",
+                    ToastKind::Error,
+                );
             }
             return;
         }
@@ -679,7 +756,10 @@ pub fn replacer(
             notify(
                 shared,
                 core,
-                format!("{}{trigger_name} could not update the field.", env.cfg.prefix),
+                format!(
+                    "{}{trigger_name} could not update the field.",
+                    env.cfg.prefix
+                ),
                 ToastKind::Error,
             );
         }

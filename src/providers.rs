@@ -146,10 +146,7 @@ pub fn by_id(id: &str) -> Option<&'static Provider> {
 }
 
 pub fn index_of(id: &str) -> usize {
-    PROVIDERS
-        .iter()
-        .position(|p| p.id == id)
-        .unwrap_or(0)
+    PROVIDERS.iter().position(|p| p.id == id).unwrap_or(0)
 }
 
 pub fn is_known(id: &str) -> bool {

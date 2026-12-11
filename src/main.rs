@@ -1,5 +1,7 @@
-//! Flick — native Windows text transformer with a Slint UI.
-//! The engine thread owns the raw-input hook, tray icon and hot reload;
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+//! Flick — native cross-platform text transformer with a Slint UI.
+//! The engine owns the platform input hook, tray integration and hot reload;
 //! this thread only renders and dispatches user intent.
 
 mod actions;
@@ -8,12 +10,20 @@ mod analytics;
 mod api;
 mod config;
 mod date;
+#[cfg(windows)]
+mod engine;
+#[cfg(not(windows))]
+#[path = "engine_portable.rs"]
 mod engine;
 mod providers;
 mod shared;
 mod shortcuts;
 mod smart_context;
 mod update;
+#[cfg(windows)]
+mod win;
+#[cfg(not(windows))]
+#[path = "win_portable.rs"]
 mod win;
 
 use std::sync::{Arc, Mutex};
@@ -71,6 +81,7 @@ pub struct AppState {
 
 impl AppState {
     fn new() -> Result<Self, String> {
+        #[cfg(windows)]
         unsafe {
             windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
                 windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -116,7 +127,11 @@ impl AppState {
         s.paused = paused;
         s.log(
             LogLevel::Info,
-            if paused { "Triggers paused." } else { "Triggers resumed." },
+            if paused {
+                "Triggers paused."
+            } else {
+                "Triggers resumed."
+            },
         );
     }
 
@@ -137,7 +152,11 @@ fn truncate(text: &str, max: usize) -> SharedString {
     if text.chars().count() <= max {
         return SharedString::from(text);
     }
-    let cut = text.char_indices().nth(max.saturating_sub(1)).map(|(i, _)| i).unwrap_or(0);
+    let cut = text
+        .char_indices()
+        .nth(max.saturating_sub(1))
+        .map(|(i, _)| i)
+        .unwrap_or(0);
     SharedString::from(format!("{}…", &text[..cut]))
 }
 
@@ -284,17 +303,29 @@ fn refresh_services(state: &AppState, ui: &MainWindow) {
         .iter()
         .enumerate()
         .filter(|(_, key)| !key.trim().is_empty())
-        .map(|(idx, key)| KeyRow { idx: idx as i32, masked: mask_key(key) })
+        .map(|(idx, key)| KeyRow {
+            idx: idx as i32,
+            masked: mask_key(key),
+        })
         .collect();
 
     ui.set_provider_index(index);
     ui.set_provider_note(provider.map(|p| p.note).unwrap_or("").into());
-    ui.set_needs_endpoint(provider.map(|p| providers::needs_endpoint(p.id)).unwrap_or(false));
+    ui.set_needs_endpoint(
+        provider
+            .map(|p| providers::needs_endpoint(p.id))
+            .unwrap_or(false),
+    );
     ui.set_model(cfg.model.clone().into());
     ui.set_endpoint(cfg.endpoint.clone().into());
     ui.set_key_count(keys.len() as i32);
     ui.set_key_count_label(
-        format!("{} key{}", keys.len(), if keys.len() == 1 { "" } else { "s" }).into(),
+        format!(
+            "{} key{}",
+            keys.len(),
+            if keys.len() == 1 { "" } else { "s" }
+        )
+        .into(),
     );
     ui.set_keys(ModelRc::new(VecModel::from(keys)));
 }
@@ -432,7 +463,12 @@ fn run() -> Result<(), slint::PlatformError> {
         move || {
             state.lock().unwrap().save_drafts();
             if let Some(ui) = ui_weak.upgrade() {
-                toast(&ui, 1, "Saved", "Your settings and commands are stored on this device.");
+                toast(
+                    &ui,
+                    1,
+                    "Saved",
+                    "Your settings and commands are stored on this device.",
+                );
             }
         }
     });
@@ -519,12 +555,22 @@ fn run() -> Result<(), slint::PlatformError> {
             let (cfg, key) = {
                 let s = state.lock().unwrap();
                 let cfg = s.cfg.lock().unwrap().clone();
-                let key = cfg.api_keys.iter().find(|k| !k.trim().is_empty()).cloned().unwrap_or_default();
+                let key = cfg
+                    .api_keys
+                    .iter()
+                    .find(|k| !k.trim().is_empty())
+                    .cloned()
+                    .unwrap_or_default();
                 (cfg, key)
             };
             let Some(ui) = ui_weak.upgrade() else { return };
             if key.trim().is_empty() {
-                toast(&ui, 2, "Add a key first", "Flick needs an API key to list models.");
+                toast(
+                    &ui,
+                    2,
+                    "Add a key first",
+                    "Flick needs an API key to list models.",
+                );
                 return;
             }
             ui.set_test_status("Loading models…".into());
@@ -535,7 +581,8 @@ fn run() -> Result<(), slint::PlatformError> {
                 let Some(ui) = ui_weak.upgrade() else { return };
                 match result {
                     Ok(list) if !list.is_empty() => {
-                        let models: Vec<SharedString> = list.into_iter().map(SharedString::from).collect();
+                        let models: Vec<SharedString> =
+                            list.into_iter().map(SharedString::from).collect();
                         ui.set_models(ModelRc::new(VecModel::from(models)));
                         ui.set_has_models(true);
                         ui.set_test_status("Models loaded.".into());
@@ -566,7 +613,14 @@ fn run() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let state = Arc::clone(&state);
         move || {
-            let key = state.lock().unwrap().new_key.lock().unwrap().trim().to_string();
+            let key = state
+                .lock()
+                .unwrap()
+                .new_key
+                .lock()
+                .unwrap()
+                .trim()
+                .to_string();
             let Some(ui) = ui_weak.upgrade() else { return };
             if key.is_empty() {
                 toast(&ui, 2, "Empty key", "Paste an API key first.");
@@ -695,14 +749,8 @@ fn run() -> Result<(), slint::PlatformError> {
                         s.add_prompt.lock().unwrap().clone(),
                         "Describe how the text should change",
                     ),
-                    1 => (
-                        s.add_value.lock().unwrap().clone(),
-                        "Replacement text",
-                    ),
-                    _ => (
-                        s.add_value.lock().unwrap().clone(),
-                        "Shell command to run",
-                    ),
+                    1 => (s.add_value.lock().unwrap().clone(), "Replacement text"),
+                    _ => (s.add_value.lock().unwrap().clone(), "Shell command to run"),
                 }
             };
             if let Some(ui) = ui_weak.upgrade() {
@@ -729,7 +777,12 @@ fn run() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
 
             if trigger.is_empty() {
-                toast(&ui, 2, "Missing trigger", "Give the command a short trigger word.");
+                toast(
+                    &ui,
+                    2,
+                    "Missing trigger",
+                    "Give the command a short trigger word.",
+                );
                 return;
             }
             if kind == 0 && prompt.trim().is_empty() {
@@ -746,7 +799,12 @@ fn run() -> Result<(), slint::PlatformError> {
                 let mut commands = s.commands.lock().unwrap();
                 if commands.len() >= config::MAX_COMMANDS {
                     drop(commands);
-                    toast(&ui, 2, "Limit reached", "Flick supports up to 100 commands.");
+                    toast(
+                        &ui,
+                        2,
+                        "Limit reached",
+                        "Flick supports up to 100 commands.",
+                    );
                     return;
                 }
                 let command = match kind {
@@ -842,10 +900,19 @@ fn run() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let state = Arc::clone(&state);
         move || {
-            let feed = state.lock().unwrap().cfg.lock().unwrap().update_feed.clone();
+            let feed = state
+                .lock()
+                .unwrap()
+                .cfg
+                .lock()
+                .unwrap()
+                .update_feed
+                .clone();
             let Some(ui) = ui_weak.upgrade() else { return };
             if feed.trim().is_empty() {
-                ui.set_update_status("Automatic updates arrive with the next Flick release.".into());
+                ui.set_update_status(
+                    "Automatic updates arrive with the next Flick release.".into(),
+                );
                 ui.set_update_color(faint());
                 return;
             }
@@ -877,11 +944,10 @@ fn run() -> Result<(), slint::PlatformError> {
     state.lock().unwrap().sync_expanded(command_count);
     refresh_all(&state.lock().unwrap(), &ui);
 
-    // Slint's Win32 host remains rectangular even when the root item is rounded.
-    // The fixed-size settings window can therefore be clipped once after show.
+    // Native Win32 needs an explicit region; other Slint backends already
+    // honor the root surface shape and keep this call as a no-op.
     ui.show()?;
     win::round_main_window("Flick", 14);
 
     ui.run()
 }
-

@@ -21,10 +21,7 @@ impl Analytics {
             return Self::default();
         };
         let text = text.trim_start_matches('\u{feff}');
-        match serde_json::from_str(text) {
-            Ok(v) => v,
-            Err(_) => Self::default(),
-        }
+        serde_json::from_str(text).unwrap_or_default()
     }
 
     pub fn save(&self) -> Result<(), String> {

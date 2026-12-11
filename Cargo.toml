@@ -2,8 +2,11 @@
 name = "flick"
 version = "1.0.0"
 edition = "2024"
-description = "Flick — type, transform, done. System-wide AI text transformation for Windows."
+description = "Flick — type, transform, done. A native system-wide AI writing assistant."
 authors = ["Flick"]
+license = "MIT"
+repository = "https://github.com/pyxslabs/flick"
+homepage = "https://github.com/pyxslabs/flick"
 
 [dependencies]
 slint = "1.6"
@@ -12,7 +15,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
 
-[dependencies.windows-sys]
+[target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.61"
 features = [
     "Win32_Foundation",
@@ -30,6 +33,15 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(windows))'.dependencies]
+active-win-pos-rs = "0.11"
+arboard = { version = "3.6", default-features = false }
+enigo = "0.6"
+rdev = "0.5"
+
 [build-dependencies]
 slint-build = "1.6"
 
@@ -37,6 +49,28 @@ slint-build = "1.6"
 opt-level = 2
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
+
+[package.metadata.packager]
+before-packaging-command = "cargo build --release --locked"
+product-name = "Flick"
+identifier = "com.pyxslabs.flick"
+out-dir = "dist"
+icons = ["assets/flick-logo.png", "assets/flick.ico"]
+category = "Productivity"
+license-file = "LICENSE"
+homepage = "https://github.com/pyxslabs/flick"
+long-description = "A fast, private-by-default native writing assistant for system-wide text transformation, reply composition, and dictation."
+
+[package.metadata.packager.macos]
+minimum-system-version = "12.0"
+
+[package.metadata.packager.nsis]
+installer-mode = "currentUser"
+installer-icon = "assets/flick.ico"
+
+[package.metadata.packager.deb]
+depends = ["libx11-6", "libxtst6", "libfontconfig1", "libdbus-1-3"]
 
 [[bin]]
 name = "flick"

@@ -2,7 +2,7 @@
 
 use crate::analytics::Analytics;
 use crate::config::{self, Command, Config};
-use crate::date::{now_clock, LocalDate};
+use crate::date::{LocalDate, now_clock};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -121,12 +121,7 @@ impl Shared {
         self.request_repaint();
     }
 
-    pub fn toast(
-        &mut self,
-        title: impl Into<String>,
-        message: impl Into<String>,
-        kind: ToastKind,
-    ) {
+    pub fn toast(&mut self, title: impl Into<String>, message: impl Into<String>, kind: ToastKind) {
         self.toasts.push_back(ToastMsg {
             title: title.into(),
             message: message.into(),
@@ -196,7 +191,9 @@ impl Shared {
 }
 
 pub fn lock(shared: &Arc<Mutex<Shared>>) -> MutexGuard<'_, Shared> {
-    shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// UI-side toast with a lifetime.
