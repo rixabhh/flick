@@ -1,0 +1,331 @@
+import "../../assets/fonts/Inter-Variable.ttf";
+import "../../assets/fonts/JetBrainsMono-Variable.ttf";
+
+global SurfaceTheme {
+    out property <color> window: #1c1c1ed1;
+    out property <color> rim: #ffffff24;
+    out property <color> well: #0000004d;
+    out property <color> well-rim: #ffffff14;
+    out property <color> tile: #ffffff12;
+    out property <color> tile-hover: #ffffff21;
+    out property <color> tile-active: #ffffff2e;
+    out property <color> accent: #0a84ff;
+    out property <color> text: #f5f5f7;
+    out property <color> secondary: #ebebf58c;
+    out property <color> faint: #ebebf573;
+}
+
+component ToneTile inherits Rectangle {
+    in property <string> label;
+    in property <string> keycap;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.active ? #ffffff33 : #ffffff14;
+    background: root.active ? SurfaceTheme.tile-active : (touch.has-hover ? SurfaceTheme.tile-hover : SurfaceTheme.tile);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+
+        Text {
+            text: root.label;
+            color: SurfaceTheme.text;
+            font-family: "Inter";
+            font-size: 11.5px;
+            font-weight: root.active ? 600 : 450;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.keycap;
+            color: SurfaceTheme.faint;
+            font-family: "JetBrains Mono";
+            font-size: 9.5px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    states [
+        pressed when touch.pressed : { opacity: 0.78; }
+    ]
+}
+
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <string> keycap;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 8px;
+    border-width: root.primary ? 0px : 1px;
+    border-color: SurfaceTheme.well-rim;
+    background: root.primary ? (touch.has-hover ? #409cff : SurfaceTheme.accent) : (touch.has-hover ? SurfaceTheme.tile-hover : SurfaceTheme.tile);
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.label;
+            color: SurfaceTheme.text;
+            font-family: "Inter";
+            font-size: 12px;
+            font-weight: root.primary ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.keycap;
+            color: root.primary ? #ffffffb3 : SurfaceTheme.faint;
+            font-family: "JetBrains Mono";
+            font-size: 9.5px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    states [
+        pressed when touch.pressed : { opacity: 0.78; }
+    ]
+}
+
+export component ReplyComposer inherits Window {
+    title: "Flick Reply";
+    width: 320px;
+    height: root.pinned ? 210px : 440px;
+    no-frame: true;
+    always-on-top: true;
+    resize-border-width: 0px;
+    background: transparent;
+
+    in-out property <string> draft-text: "";
+    in-out property <string> context-preview: "";
+    in-out property <int> selected-tone: 0;
+    in-out property <bool> pinned: false;
+    in-out property <bool> custom-tone: false;
+    in-out property <string> custom-prompt: "";
+    in property <bool> generating: false;
+
+    callback select-tone(int);
+    callback refine(string);
+    callback custom-prompt-submitted(string);
+    callback copy-clicked();
+    callback insert-clicked();
+    callback close-clicked();
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: SurfaceTheme.window;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: SurfaceTheme.rim;
+        clip: true;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            Rectangle {
+                height: 24px;
+                background: transparent;
+                WindowMoveArea { }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.generating ? "Drafting reply..." : "Reply";
+                        color: SurfaceTheme.text;
+                        font-family: "Inter";
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        width: 50px;
+                        height: 24px;
+                        label: root.pinned ? "Pinned" : "Pin";
+                        keycap: "";
+                        clicked => { root.pinned = !root.pinned; }
+                    }
+                    ActionButton {
+                        width: 28px;
+                        height: 24px;
+                        label: "Close";
+                        keycap: "";
+                        clicked => { root.close-clicked(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                background: #00000038;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: #ffffff10;
+                Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    text: root.context-preview == "" ? "No selection captured" : "Context: " + root.context-preview;
+                    color: SurfaceTheme.secondary;
+                    font-family: "Inter";
+                    font-size: 10.5px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                background: SurfaceTheme.well;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: SurfaceTheme.well-rim;
+                clip: true;
+
+                TextInput {
+                    x: 12px;
+                    y: 10px;
+                    width: parent.width - 24px;
+                    height: parent.height - 20px;
+                    text <=> root.draft-text;
+                    color: SurfaceTheme.text;
+                    selection-background-color: SurfaceTheme.accent;
+                    font-family: "Inter";
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+
+            if !root.pinned : VerticalLayout {
+                spacing: 5px;
+
+                Rectangle {
+                    height: 22px;
+                    background: transparent;
+
+                    if !root.custom-tone : HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 10px;
+                        Text { text: "!shorter"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                        Text { text: "!fix"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                        Text { text: "!rephrase"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Text { text: "Retry"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                    }
+
+                    if root.custom-tone : TextInput {
+                        x: 5px;
+                        width: parent.width - 10px;
+                        height: 100%;
+                        text <=> root.custom-prompt;
+                        color: SurfaceTheme.text;
+                        font-family: "Inter";
+                        font-size: 10.5px;
+                        single-line: true;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 5px;
+                    ToneTile { label: "Formal"; keycap: "Ctrl 1"; active: root.selected-tone == 0; clicked => { root.selected-tone = 0; root.custom-tone = false; root.select-tone(0); } }
+                    ToneTile { label: "Casual"; keycap: "Ctrl 2"; active: root.selected-tone == 1; clicked => { root.selected-tone = 1; root.custom-tone = false; root.select-tone(1); } }
+                    ToneTile { label: "Direct"; keycap: "Ctrl 3"; active: root.selected-tone == 2; clicked => { root.selected-tone = 2; root.custom-tone = false; root.select-tone(2); } }
+                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    ToneTile { label: "Friendly"; keycap: "Ctrl 4"; active: root.selected-tone == 3; clicked => { root.selected-tone = 3; root.custom-tone = false; root.select-tone(3); } }
+                    ToneTile { label: "Concise"; keycap: "Ctrl 5"; active: root.selected-tone == 4; clicked => { root.selected-tone = 4; root.custom-tone = false; root.select-tone(4); } }
+                    ToneTile { label: "Custom"; keycap: "Ctrl 6"; active: root.selected-tone == 5; clicked => { root.selected-tone = 5; root.custom-tone = true; root.select-tone(5); } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                ActionButton { label: "Copy"; keycap: "Ctrl C"; clicked => { root.copy-clicked(); } }
+                ActionButton { label: "Insert"; keycap: "Ctrl Enter"; primary: true; clicked => { root.insert-clicked(); } }
+            }
+        }
+    }
+}
+
+export component StatusHud inherits Window {
+    title: "Flick Status";
+    width: 184px;
+    height: 32px;
+    no-frame: true;
+    always-on-top: true;
+    resize-border-width: 0px;
+    background: transparent;
+
+    in property <int> mode: 0; // 0 transform, 1 listening, 2 transcribing, 3 success, 4 error
+    in property <string> label: "Working...";
+    in property <float> audio-level: 0.0;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: SurfaceTheme.rim;
+        background: SurfaceTheme.window;
+        clip: true;
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+
+            if root.mode == 1 : HorizontalLayout {
+                width: 30px;
+                spacing: 2px;
+                alignment: center;
+                for bar[index] in [0, 1, 2, 3] : Rectangle {
+                    width: 4px;
+                    height: max(4px, min(16px, 4px + root.audio-level * (index == 1 || index == 2 ? 12px : 8px)));
+                    border-radius: 2px;
+                    background: SurfaceTheme.accent;
+                }
+            }
+
+            if root.mode != 1 : Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: root.mode == 3 ? #32d74b : root.mode == 4 ? #ff453a : SurfaceTheme.accent;
+                background: transparent;
+            }
+
+            Text {
+                text: root.label;
+                color: SurfaceTheme.text;
+                font-family: "Inter";
+                font-size: 11px;
+                font-weight: 500;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+    }
+}

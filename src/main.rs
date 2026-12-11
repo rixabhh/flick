@@ -45,7 +45,7 @@ fn red() -> slint::Color {
 }
 
 fn faint() -> slint::Color {
-    rgb(102, 114, 127)
+    rgb(158, 158, 166)
 }
 
 // ---------------------------------------------------------------- state
@@ -394,7 +394,7 @@ fn run() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
 
     ui.set_version(APP_VERSION.into());
-    ui.set_page("Home".into());
+    ui.set_page("Commands".into());
     ui.set_test_status("Not tested yet.".into());
     ui.set_test_color(faint());
     ui.set_update_status("Not checked yet.".into());
@@ -873,6 +873,11 @@ fn run() -> Result<(), slint::PlatformError> {
     let command_count = state.lock().unwrap().commands.lock().unwrap().len();
     state.lock().unwrap().sync_expanded(command_count);
     refresh_all(&state.lock().unwrap(), &ui);
+
+    // Slint's Win32 host remains rectangular even when the root item is rounded.
+    // The fixed-size settings window can therefore be clipped once after show.
+    ui.show()?;
+    win::round_main_window("Flick", 14);
 
     ui.run()
 }
