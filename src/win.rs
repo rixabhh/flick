@@ -529,6 +529,45 @@ pub fn set_foreground(hwnd: isize) {
     }
 }
 
+/// Clip the frameless window to a rounded region so the panel has true rounded
+/// corners instead of an opaque square behind the rounded drawing.
+pub fn round_main_window(title: &str, radius: u32) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+
+    static LAST: AtomicU64 = AtomicU64::new(0);
+
+    let title = wide(title);
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if hwnd.is_null() {
+            return;
+        }
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetClientRect(hwnd, &mut rect) == 0 {
+            return;
+        }
+        let key = ((rect.right as u64) << 32) | rect.bottom as u64;
+        if LAST.swap(key, Ordering::Relaxed) == key {
+            return;
+        }
+        let dpi = GetDpiForWindow(hwnd).max(96);
+        let r = ((radius * dpi / 96).max(2)) as i32;
+        let region = CreateRoundRectRgn(0, 0, rect.right + 1, rect.bottom + 1, r * 2, r * 2);
+        if !region.is_null() {
+            SetWindowRgn(hwnd, region, TRUE);
+        }
+    }
+}
+
 /// Minimize the frameless Slint window. Winit registers its window as class
 /// "Window Class"; the title is our only stable handle from inside Slint.
 pub fn minimize_main_window(title: &str) {
