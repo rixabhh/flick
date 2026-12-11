@@ -67,11 +67,33 @@ the verified original target. Ctrl/Cmd+C copies the draft when no draft range is
 selected. Escape dismisses. Custom tone replaces the refine toolbar with a
 single-line prompt and Enter regenerates.
 
+Reply context has explicit modes:
+
+1. **Selection** (default) captures only text the user selected before invoking
+   Reply.
+2. **Smart context** (opt-in) reads a bounded, one-time snapshot of nearby text
+   from the active app through native accessibility APIs. It shows the source
+   app and a context preview, extracts useful vocabulary locally, and never runs
+   inside excluded, protected, private/incognito, or Flick windows.
+3. **Visible window capture** (explicit fallback) captures one active-window
+   frame only when accessibility text is unavailable, shows a preview/crop,
+   performs local OCR/redaction first, and sends only approved context.
+
+Screen frames are not persisted by default. The UI must show capture state and
+the operating system permission must be granted explicitly. Image-aware model
+submission is a separate, explicit choice from text-only local OCR.
+
 ## Status and dictation HUD
 
 The 184 x 32 px capsule never changes width. Transforming and transcribing use a
 compact progress spinner. Listening uses four blue RMS bars. Showing the HUD
 must not steal focus from the target editor.
+
+Dictation offers a Granola-style **Smart context** toggle. When enabled, Flick
+uses the same bounded native-accessibility snapshot to derive transient names,
+acronyms, product terms, and nearby vocabulary as transcription hints. Raw app
+text and derived hints are not persisted; the source app remains visible in the
+settings/status UI and can be excluded immediately.
 
 ## Settings and command manager
 

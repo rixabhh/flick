@@ -3,6 +3,7 @@
 //! this thread only renders and dispatches user intent.
 
 mod actions;
+mod active_target;
 mod analytics;
 mod api;
 mod config;
@@ -10,6 +11,8 @@ mod date;
 mod engine;
 mod providers;
 mod shared;
+mod shortcuts;
+mod smart_context;
 mod update;
 mod win;
 

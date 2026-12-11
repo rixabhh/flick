@@ -133,6 +133,14 @@ pub struct Config {
     pub spinner: String,
     #[serde(default)]
     pub update_feed: String,
+    #[serde(default = "default_composer_shortcut")]
+    pub composer_shortcut: String,
+    #[serde(default = "default_dictation_shortcut")]
+    pub dictation_shortcut: String,
+    #[serde(default = "default_copy_last_result_shortcut")]
+    pub copy_last_result_shortcut: String,
+    #[serde(default = "default_paste_plain_text_shortcut")]
+    pub paste_plain_text_shortcut: String,
 }
 
 pub fn default_prefix() -> String {
@@ -155,6 +163,22 @@ pub fn default_spinner() -> String {
     "animated".to_string()
 }
 
+pub fn default_composer_shortcut() -> String {
+    if cfg!(target_os = "macos") { "Cmd+Shift+Space" } else { "Ctrl+Shift+Space" }.into()
+}
+
+pub fn default_dictation_shortcut() -> String {
+    if cfg!(target_os = "macos") { "Cmd+Space" } else { "Ctrl+Space" }.into()
+}
+
+pub fn default_copy_last_result_shortcut() -> String {
+    if cfg!(target_os = "macos") { "Cmd+Alt+C" } else { "Ctrl+Alt+C" }.into()
+}
+
+pub fn default_paste_plain_text_shortcut() -> String {
+    if cfg!(target_os = "macos") { "Cmd+Alt+V" } else { "Ctrl+Alt+V" }.into()
+}
+
 pub fn default_model_for(provider: &str) -> &'static str {
     crate::providers::default_model_for(provider)
 }
@@ -171,6 +195,10 @@ impl Default for Config {
             key_delay: default_key_delay(),
             spinner: default_spinner(),
             update_feed: String::new(),
+            composer_shortcut: default_composer_shortcut(),
+            dictation_shortcut: default_dictation_shortcut(),
+            copy_last_result_shortcut: default_copy_last_result_shortcut(),
+            paste_plain_text_shortcut: default_paste_plain_text_shortcut(),
         }
     }
 }
@@ -216,6 +244,23 @@ impl Config {
             self.spinner = default_spinner();
         }
         self.update_feed = self.update_feed.trim().to_string();
+        let bindings = crate::shortcuts::validate_bindings(&[
+            (crate::shortcuts::ShortcutAction::Reply, &self.composer_shortcut),
+            (crate::shortcuts::ShortcutAction::Dictation, &self.dictation_shortcut),
+            (crate::shortcuts::ShortcutAction::CopyLastResult, &self.copy_last_result_shortcut),
+            (crate::shortcuts::ShortcutAction::PastePlainText, &self.paste_plain_text_shortcut),
+        ]);
+        if let Ok(bindings) = bindings {
+            self.composer_shortcut = bindings[0].clone();
+            self.dictation_shortcut = bindings[1].clone();
+            self.copy_last_result_shortcut = bindings[2].clone();
+            self.paste_plain_text_shortcut = bindings[3].clone();
+        } else {
+            self.composer_shortcut = default_composer_shortcut();
+            self.dictation_shortcut = default_dictation_shortcut();
+            self.copy_last_result_shortcut = default_copy_last_result_shortcut();
+            self.paste_plain_text_shortcut = default_paste_plain_text_shortcut();
+        }
         self
     }
 
@@ -281,6 +326,26 @@ impl Config {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string(),
+            composer_shortcut: obj
+                .get("composer_shortcut")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(default_composer_shortcut),
+            dictation_shortcut: obj
+                .get("dictation_shortcut")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(default_dictation_shortcut),
+            copy_last_result_shortcut: obj
+                .get("copy_last_result_shortcut")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(default_copy_last_result_shortcut),
+            paste_plain_text_shortcut: obj
+                .get("paste_plain_text_shortcut")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(default_paste_plain_text_shortcut),
         };
         if cfg.model.trim().is_empty() {
             cfg.model = default_model_for(&cfg.provider).to_string();
