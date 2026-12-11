@@ -47,6 +47,7 @@ pub const TRAY_ID: u32 = 1001;
 pub const MENU_OPEN: usize = 1001;
 pub const MENU_EXIT: usize = 1002;
 pub const MENU_PAUSE: usize = 1003;
+pub const HOTKEY_REPLY: i32 = 2001;
 
 const VK_BACK: u16 = 0x08;
 const VK_TAB: u16 = 0x09;
@@ -133,6 +134,85 @@ pub fn get_clipboard_text() -> Option<String> {
         };
         CloseClipboard();
         result
+    }
+}
+
+/// Capture only the explicit current selection, restoring the user's text and
+/// non-text clipboard formats after the copy transaction finishes.
+pub fn capture_selection(
+    owner: isize,
+    key_delay_ms: u32,
+    formats: ClipboardFormats,
+) -> Result<String, String> {
+    let previous_text = get_clipboard_text();
+    let previous_formats = snapshot_nontext_clipboard(formats);
+    let marker = format!("flick-selection-{}", std::process::id());
+    if !set_clipboard_text(&marker, owner, &[], formats) {
+        return Err("Flick could not prepare the clipboard for selection capture.".into());
+    }
+    if !wait_modifiers_released(Duration::from_millis(800)) || !send_ctrl(0x43) {
+        restore_clipboard(previous_text.as_deref(), &previous_formats, owner, formats);
+        return Err("Flick could not ask the active app to copy the selection.".into());
+    }
+    std::thread::sleep(Duration::from_millis(key_delay_ms.max(60) as u64));
+    let captured = get_clipboard_text().filter(|text| text != &marker);
+    restore_clipboard(previous_text.as_deref(), &previous_formats, owner, formats);
+    captured.ok_or_else(|| {
+        "No selected text was found. Select the message, then open Reply again.".into()
+    })
+}
+
+fn restore_clipboard(
+    text: Option<&str>,
+    extra: &[(u32, Vec<u8>)],
+    owner: isize,
+    formats: ClipboardFormats,
+) {
+    let _ = set_clipboard_text(text.unwrap_or_default(), owner, extra, formats);
+}
+
+pub fn paste_at_cursor(text: &str, owner: isize, formats: ClipboardFormats) -> bool {
+    set_clipboard_text(text, owner, &[], formats) && send_paste_only()
+}
+
+fn shortcut_parts(shortcut: &str) -> Option<(u32, u32)> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+    };
+    let Ok(normalized) = crate::shortcuts::normalize(shortcut) else {
+        return None;
+    };
+    let mut modifiers = MOD_NOREPEAT;
+    let mut key = None;
+    for part in normalized.split('+') {
+        match part {
+            "Ctrl" => modifiers |= MOD_CONTROL,
+            "Alt" => modifiers |= MOD_ALT,
+            "Shift" => modifiers |= MOD_SHIFT,
+            "Cmd" => modifiers |= MOD_WIN,
+            "Space" => key = Some(0x20),
+            value if value.len() == 1 => key = value.bytes().next().map(u32::from),
+            value if value.starts_with('F') => {
+                key = value[1..].parse::<u32>().ok().map(|number| 0x6F + number)
+            }
+            _ => return None,
+        }
+    }
+    Some((modifiers, key?))
+}
+
+pub fn register_hotkey(hwnd: isize, id: i32, shortcut: &str) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
+    let Some((modifiers, key)) = shortcut_parts(shortcut) else {
+        return false;
+    };
+    unsafe { RegisterHotKey(hwnd as _, id, modifiers, key) != 0 }
+}
+
+pub fn unregister_hotkey(hwnd: isize, id: i32) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
+    unsafe {
+        UnregisterHotKey(hwnd as _, id);
     }
 }
 

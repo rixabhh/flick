@@ -749,6 +749,7 @@ export component MainWindow inherits Window {
     init => { Palette.color-scheme = ColorScheme.dark; }
 
     in-out property <string> page: "Commands";
+    in property <string> composer-shortcut: "Ctrl+Shift+Space";
     in property <string> version: "1.0.0";
     in-out property <bool> pinned: false;
 
@@ -826,6 +827,7 @@ export component MainWindow inherits Window {
     callback add_key();
     callback remove_key(int);
     callback test_connection();
+    callback preview_reply();
 
     callback search_changed(string);
     callback add_trigger_changed(string);
@@ -1251,6 +1253,27 @@ export component MainWindow inherits Window {
                             PageHead {
                                 title: "Reply and AI";
                                 trailing: root.key_count_label;
+                            }
+
+                            Card {
+                                height: 58px;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 10px;
+                                    spacing: 10px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 3px;
+                                        Title { text: "Reply composer"; }
+                                        Label { text: "Select a message, then press " + root.composer-shortcut; }
+                                    }
+                                    Button {
+                                        label: "Preview";
+                                        w: 68px;
+                                        clicked => { root.preview_reply(); }
+                                    }
+                                }
                             }
 
                             Card {

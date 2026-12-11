@@ -105,6 +105,29 @@ component ActionButton inherits Rectangle {
     ]
 }
 
+component RefineAction inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 22px;
+    width: text.preferred-width + 8px;
+    border-radius: 5px;
+    background: touch.has-hover ? SurfaceTheme.tile-hover : transparent;
+    text := Text {
+        x: 4px;
+        width: parent.width - 8px;
+        height: 100%;
+        text: root.label;
+        color: SurfaceTheme.secondary;
+        font-family: "Inter";
+        font-size: 10.5px;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component ReplyComposer inherits Window {
     title: "Flick Reply";
     width: 320px;
@@ -121,6 +144,8 @@ export component ReplyComposer inherits Window {
     in-out property <bool> custom-tone: false;
     in-out property <string> custom-prompt: "";
     in property <bool> generating: false;
+    in property <string> status-message: "";
+    in property <bool> status-error: false;
 
     callback select-tone(int);
     callback refine(string);
@@ -149,8 +174,8 @@ export component ReplyComposer inherits Window {
                 HorizontalLayout {
                     spacing: 6px;
                     Text {
-                        text: root.generating ? "Drafting reply..." : "Reply";
-                        color: SurfaceTheme.text;
+                        text: root.generating ? "Drafting reply..." : root.status-message != "" ? root.status-message : "Reply";
+                        color: root.status-error ? #ff6961 : SurfaceTheme.text;
                         font-family: "Inter";
                         font-size: 12.5px;
                         font-weight: 600;
@@ -167,7 +192,7 @@ export component ReplyComposer inherits Window {
                     ActionButton {
                         width: 28px;
                         height: 24px;
-                        label: "Close";
+                        label: "×";
                         keycap: "";
                         clicked => { root.close-clicked(); }
                     }
@@ -225,12 +250,12 @@ export component ReplyComposer inherits Window {
                     if !root.custom-tone : HorizontalLayout {
                         padding-left: 4px;
                         padding-right: 4px;
-                        spacing: 10px;
-                        Text { text: "!shorter"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
-                        Text { text: "!fix"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
-                        Text { text: "!rephrase"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                        spacing: 4px;
+                        RefineAction { label: "!shorter"; clicked => { root.refine("!shorter"); } }
+                        RefineAction { label: "!fix"; clicked => { root.refine("!fix"); } }
+                        RefineAction { label: "!rephrase"; clicked => { root.refine("!rephrase"); } }
                         Rectangle { horizontal-stretch: 1; background: transparent; }
-                        Text { text: "Retry"; color: SurfaceTheme.secondary; font-family: "Inter"; font-size: 10.5px; vertical-alignment: center; }
+                        RefineAction { label: "Retry"; clicked => { root.refine("Retry"); } }
                     }
 
                     if root.custom-tone : TextInput {
@@ -242,6 +267,7 @@ export component ReplyComposer inherits Window {
                         font-family: "Inter";
                         font-size: 10.5px;
                         single-line: true;
+                        accepted => { root.custom-prompt-submitted(root.custom-prompt); }
                     }
                 }
 

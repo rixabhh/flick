@@ -32,6 +32,11 @@ pub struct Core {
     buffer: VecDeque<char>,
     last_target: isize,
     last_keystroke: Instant,
+    control_down: bool,
+    alt_down: bool,
+    shift_down: bool,
+    meta_down: bool,
+    last_shortcut: Instant,
 }
 
 impl Core {
@@ -52,6 +57,11 @@ impl Core {
             buffer: VecDeque::with_capacity(128),
             last_target: 0,
             last_keystroke: old,
+            control_down: false,
+            alt_down: false,
+            shift_down: false,
+            meta_down: false,
+            last_shortcut: old,
         }
     }
 }
@@ -107,20 +117,46 @@ fn on_event(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>, event: Event) 
     if win::is_injecting() {
         return;
     }
-    let EventType::KeyPress(key) = event.event_type else {
-        return;
+    let (key, pressed) = match event.event_type {
+        EventType::KeyPress(key) => (key, true),
+        EventType::KeyRelease(key) => (key, false),
+        _ => return,
     };
-    let (prefix, commands, paused, processing) = {
+    let (prefix, commands, paused, processing, composer_shortcut) = {
         let state = shared::lock(shared);
         (
             state.config.prefix.clone(),
             state.commands.clone(),
             state.paused,
             state.processing,
+            state.config.composer_shortcut.clone(),
         )
     };
     let now = Instant::now();
     let mut state = core.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match key {
+        Key::ControlLeft | Key::ControlRight => state.control_down = pressed,
+        Key::Alt | Key::AltGr => state.alt_down = pressed,
+        Key::ShiftLeft | Key::ShiftRight => state.shift_down = pressed,
+        Key::MetaLeft | Key::MetaRight => state.meta_down = pressed,
+        _ => {}
+    }
+    if !pressed {
+        return;
+    }
+    if !paused
+        && !processing
+        && now.duration_since(state.last_shortcut) > Duration::from_millis(650)
+        && portable_shortcut_matches(&state, key, &composer_shortcut)
+    {
+        state.buffer.clear();
+        state.last_shortcut = now;
+        drop(state);
+        let shared = Arc::clone(shared);
+        let core = Arc::clone(core);
+        thread::spawn(move || crate::reply::capture_and_request(&shared, &core));
+        return;
+    }
     let target = win::foreground_window();
     if target != 0 && state.last_target != target {
         state.buffer.clear();
@@ -176,6 +212,77 @@ fn on_event(shared: &Arc<Mutex<Shared>>, core: &Arc<Mutex<Core>>, event: Event) 
     state.buffer.clear();
     drop(state);
     dispatch(shared, core, &trigger);
+}
+
+fn portable_shortcut_matches(core: &Core, key: Key, shortcut: &str) -> bool {
+    let Ok(normalized) = crate::shortcuts::normalize(shortcut) else {
+        return false;
+    };
+    let ctrl = normalized.split('+').any(|part| part == "Ctrl");
+    let alt = normalized.split('+').any(|part| part == "Alt");
+    let shift = normalized.split('+').any(|part| part == "Shift");
+    let meta = normalized.split('+').any(|part| part == "Cmd");
+    let expected = normalized.rsplit('+').next().unwrap_or_default();
+    core.control_down == ctrl
+        && core.alt_down == alt
+        && core.shift_down == shift
+        && core.meta_down == meta
+        && portable_key_name(key) == expected
+}
+
+fn portable_key_name(key: Key) -> &'static str {
+    match key {
+        Key::Space => "Space",
+        Key::KeyA => "A",
+        Key::KeyB => "B",
+        Key::KeyC => "C",
+        Key::KeyD => "D",
+        Key::KeyE => "E",
+        Key::KeyF => "F",
+        Key::KeyG => "G",
+        Key::KeyH => "H",
+        Key::KeyI => "I",
+        Key::KeyJ => "J",
+        Key::KeyK => "K",
+        Key::KeyL => "L",
+        Key::KeyM => "M",
+        Key::KeyN => "N",
+        Key::KeyO => "O",
+        Key::KeyP => "P",
+        Key::KeyQ => "Q",
+        Key::KeyR => "R",
+        Key::KeyS => "S",
+        Key::KeyT => "T",
+        Key::KeyU => "U",
+        Key::KeyV => "V",
+        Key::KeyW => "W",
+        Key::KeyX => "X",
+        Key::KeyY => "Y",
+        Key::KeyZ => "Z",
+        Key::Num0 => "0",
+        Key::Num1 => "1",
+        Key::Num2 => "2",
+        Key::Num3 => "3",
+        Key::Num4 => "4",
+        Key::Num5 => "5",
+        Key::Num6 => "6",
+        Key::Num7 => "7",
+        Key::Num8 => "8",
+        Key::Num9 => "9",
+        Key::F1 => "F1",
+        Key::F2 => "F2",
+        Key::F3 => "F3",
+        Key::F4 => "F4",
+        Key::F5 => "F5",
+        Key::F6 => "F6",
+        Key::F7 => "F7",
+        Key::F8 => "F8",
+        Key::F9 => "F9",
+        Key::F10 => "F10",
+        Key::F11 => "F11",
+        Key::F12 => "F12",
+        _ => "",
+    }
 }
 
 fn detect_trigger(text: &str, prefix: &str, commands: &[crate::config::Command]) -> Option<String> {

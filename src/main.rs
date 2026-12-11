@@ -16,6 +16,7 @@ mod engine;
 #[path = "engine_portable.rs"]
 mod engine;
 mod providers;
+mod reply;
 mod shared;
 mod shortcuts;
 mod smart_context;
@@ -198,6 +199,41 @@ fn toast(ui: &MainWindow, kind: i32, title: &str, body: &str) {
                 ui.set_toast_visible(false);
             }
         }
+    });
+}
+
+fn start_reply_generation(
+    ui: slint::Weak<ReplyComposer>,
+    state: Arc<Mutex<AppState>>,
+    session: Arc<Mutex<reply::ComposerSession>>,
+    instruction: String,
+    current_draft: Option<String>,
+) {
+    let Some(window) = ui.upgrade() else { return };
+    window.set_generating(true);
+    window.set_status_error(false);
+    window.set_status_message("Contacting provider…".into());
+    drop(window);
+
+    let cfg = state.lock().unwrap().cfg.lock().unwrap().clone();
+    let context = session.lock().unwrap().context.clone();
+    std::thread::spawn(move || {
+        let result = reply::generate(&cfg, &context, &instruction, current_draft.as_deref());
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(window) = ui.upgrade() else { return };
+            window.set_generating(false);
+            match result {
+                Ok(draft) => {
+                    window.set_draft_text(draft.into());
+                    window.set_status_error(false);
+                    window.set_status_message("Reply ready".into());
+                }
+                Err(error) => {
+                    window.set_status_error(true);
+                    window.set_status_message(truncate(&error, 34));
+                }
+            }
+        });
     });
 }
 
@@ -384,6 +420,7 @@ fn refresh_settings(state: &AppState, ui: &MainWindow) {
     ui.set_temperature_label(format!("{:.2}", cfg.temperature).into());
     ui.set_key_delay(cfg.key_delay as f32);
     ui.set_key_delay_label(format!("{} ms", cfg.key_delay).into());
+    ui.set_composer_shortcut(cfg.composer_shortcut.clone().into());
 }
 
 fn refresh_chrome(state: &AppState, ui: &MainWindow) {
@@ -426,6 +463,8 @@ fn run() -> Result<(), slint::PlatformError> {
     ));
 
     let ui = MainWindow::new()?;
+    let reply_ui = ReplyComposer::new()?;
+    let reply_session = Arc::new(Mutex::new(reply::ComposerSession::default()));
 
     ui.set_version(APP_VERSION.into());
     ui.set_page("Commands".into());
@@ -434,6 +473,207 @@ fn run() -> Result<(), slint::PlatformError> {
     ui.set_update_status("Not checked yet.".into());
     ui.set_update_color(faint());
     ui.set_toast_visible(false);
+
+    // ---- reply composer
+    reply_ui.on_select_tone({
+        let weak = reply_ui.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&reply_session);
+        move |tone| {
+            if tone == 5 {
+                if let Some(window) = weak.upgrade() {
+                    window.set_status_error(false);
+                    window.set_status_message("Describe the custom tone".into());
+                }
+                return;
+            }
+            match reply::tone_instruction(tone, "") {
+                Ok(instruction) => start_reply_generation(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&session),
+                    instruction.to_string(),
+                    None,
+                ),
+                Err(error) => {
+                    if let Some(window) = weak.upgrade() {
+                        window.set_status_error(true);
+                        window.set_status_message(truncate(&error, 34));
+                    }
+                }
+            }
+        }
+    });
+
+    reply_ui.on_custom_prompt_submitted({
+        let weak = reply_ui.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&reply_session);
+        move |custom: SharedString| match reply::tone_instruction(5, custom.as_str()) {
+            Ok(instruction) => start_reply_generation(
+                weak.clone(),
+                Arc::clone(&state),
+                Arc::clone(&session),
+                instruction.to_string(),
+                None,
+            ),
+            Err(error) => {
+                if let Some(window) = weak.upgrade() {
+                    window.set_status_error(true);
+                    window.set_status_message(truncate(&error, 34));
+                }
+            }
+        }
+    });
+
+    reply_ui.on_refine({
+        let weak = reply_ui.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&reply_session);
+        move |command: SharedString| {
+            let Some(window) = weak.upgrade() else { return };
+            let draft = window.get_draft_text().to_string();
+            drop(window);
+            match reply::refinement_instruction(command.as_str()) {
+                Ok(instruction) => start_reply_generation(
+                    weak.clone(),
+                    Arc::clone(&state),
+                    Arc::clone(&session),
+                    instruction.to_string(),
+                    Some(draft),
+                ),
+                Err(error) => {
+                    if let Some(window) = weak.upgrade() {
+                        window.set_status_error(true);
+                        window.set_status_message(truncate(&error, 34));
+                    }
+                }
+            }
+        }
+    });
+
+    reply_ui.on_copy_clicked({
+        let weak = reply_ui.as_weak();
+        let state = Arc::clone(&state);
+        move || {
+            let Some(window) = weak.upgrade() else { return };
+            let draft = window.get_draft_text().to_string();
+            let engine_id = state.lock().unwrap().engine.hwnd();
+            match reply::copy(&draft, engine_id, win::register_clipboard_formats()) {
+                Ok(()) => {
+                    window.set_status_error(false);
+                    window.set_status_message("Copied".into());
+                }
+                Err(error) => {
+                    window.set_status_error(true);
+                    window.set_status_message(truncate(&error, 34));
+                }
+            }
+        }
+    });
+
+    reply_ui.on_insert_clicked({
+        let weak = reply_ui.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&reply_session);
+        move || {
+            let Some(window) = weak.upgrade() else { return };
+            let draft = window.get_draft_text().to_string();
+            let session = session.lock().unwrap().clone();
+            let engine_id = state.lock().unwrap().engine.hwnd();
+            if draft.trim().is_empty() {
+                window.set_status_error(true);
+                window.set_status_message("Nothing to insert".into());
+                return;
+            }
+            let _ = window.hide();
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let result = reply::insert(
+                    &draft,
+                    &session,
+                    engine_id,
+                    win::register_clipboard_formats(),
+                );
+                if let Err(error) = result {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(window) = weak.upgrade() {
+                            window.set_status_error(true);
+                            window.set_status_message(truncate(&error, 34));
+                            let _ = window.show();
+                        }
+                    });
+                }
+            });
+        }
+    });
+
+    reply_ui.on_close_clicked({
+        let weak = reply_ui.as_weak();
+        move || {
+            if let Some(window) = weak.upgrade() {
+                let _ = window.hide();
+            }
+        }
+    });
+
+    ui.on_preview_reply({
+        let state = Arc::clone(&state);
+        move || {
+            state
+                .lock()
+                .unwrap()
+                .shared
+                .lock()
+                .unwrap()
+                .composer_request = Some(reply::ComposerSession {
+                context: "Can you send the updated notes today?".into(),
+                target: None,
+                error: None,
+            });
+        }
+    });
+
+    let composer_timer = slint::Timer::default();
+    composer_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        {
+            let weak = reply_ui.as_weak();
+            let state = Arc::clone(&state);
+            let session = Arc::clone(&reply_session);
+            move || {
+                let request = state
+                    .lock()
+                    .unwrap()
+                    .shared
+                    .lock()
+                    .unwrap()
+                    .composer_request
+                    .take();
+                let Some(request) = request else { return };
+                *session.lock().unwrap() = request.clone();
+                let Some(window) = weak.upgrade() else { return };
+                let context_preview = request.error.clone().unwrap_or_else(|| request.preview());
+                window.set_context_preview(context_preview.into());
+                window.set_draft_text("".into());
+                window.set_custom_prompt("".into());
+                window.set_custom_tone(false);
+                window.set_selected_tone(0);
+                window.set_generating(false);
+                window.set_status_error(request.error.is_some());
+                window.set_status_message(
+                    request
+                        .error
+                        .as_deref()
+                        .map(|_| "Context unavailable")
+                        .unwrap_or("")
+                        .into(),
+                );
+                let _ = window.show();
+            }
+        },
+    );
 
     // ---- providers catalog
     {

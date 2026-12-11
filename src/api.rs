@@ -38,7 +38,7 @@ pub fn groq_model_params(model: &str) -> Map<String, Value> {
 
 pub fn is_retired(provider: &str, model: &str) -> bool {
     match provider {
-        "gemini" => model == "gemini-2.5-flash-lite",
+        "gemini" => matches!(model, "gemini-2.5-flash-lite" | "gemini-flash-latest"),
         "groq" => matches!(
             model,
             "llama-3.3-70b-versatile"

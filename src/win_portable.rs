@@ -64,6 +64,28 @@ pub fn get_clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
+pub fn capture_selection(
+    owner: isize,
+    key_delay: u32,
+    formats: ClipboardFormats,
+) -> Result<String, String> {
+    let previous = get_clipboard_text();
+    let marker = format!("flick-selection-{}", std::process::id());
+    if !set_clipboard_text(&marker, owner, &[], formats) || !copy_selection() {
+        return Err("Flick could not ask the active app to copy the selection.".into());
+    }
+    thread::sleep(Duration::from_millis(key_delay.max(60) as u64));
+    let captured = get_clipboard_text().filter(|text| text != &marker);
+    let _ = set_clipboard_text(previous.as_deref().unwrap_or_default(), owner, &[], formats);
+    captured.ok_or_else(|| {
+        "No selected text was found. Select the message, then open Reply again.".into()
+    })
+}
+
+pub fn paste_at_cursor(text: &str, owner: isize, formats: ClipboardFormats) -> bool {
+    set_clipboard_text(text, owner, &[], formats) && send_paste_only()
+}
+
 pub fn set_clipboard_text(
     text: &str,
     owner: isize,

@@ -141,6 +141,8 @@ pub struct Config {
     pub copy_last_result_shortcut: String,
     #[serde(default = "default_paste_plain_text_shortcut")]
     pub paste_plain_text_shortcut: String,
+    #[serde(default)]
+    pub disabled_apps: Vec<String>,
 }
 
 pub fn default_prefix() -> String {
@@ -219,6 +221,7 @@ impl Default for Config {
             dictation_shortcut: default_dictation_shortcut(),
             copy_last_result_shortcut: default_copy_last_result_shortcut(),
             paste_plain_text_shortcut: default_paste_plain_text_shortcut(),
+            disabled_apps: Vec::new(),
         }
     }
 }
@@ -235,7 +238,7 @@ impl Config {
             self.provider = default_provider();
         }
         self.model = self.model.trim().to_string();
-        if self.model.is_empty() {
+        if self.model.is_empty() || crate::api::is_retired(&self.provider, &self.model) {
             self.model = default_model_for(&self.provider).to_string();
         }
         self.endpoint = self.endpoint.trim().to_string();
@@ -264,6 +267,14 @@ impl Config {
             self.spinner = default_spinner();
         }
         self.update_feed = self.update_feed.trim().to_string();
+        self.disabled_apps = self
+            .disabled_apps
+            .into_iter()
+            .map(|app| app.trim().to_ascii_lowercase())
+            .filter(|app| !app.is_empty())
+            .collect();
+        self.disabled_apps.sort();
+        self.disabled_apps.dedup();
         let bindings = crate::shortcuts::validate_bindings(&[
             (
                 crate::shortcuts::ShortcutAction::Reply,
@@ -378,6 +389,16 @@ impl Config {
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .unwrap_or_else(default_paste_plain_text_shortcut),
+            disabled_apps: obj
+                .get("disabled_apps")
+                .and_then(Value::as_array)
+                .map(|apps| {
+                    apps.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
         };
         if cfg.model.trim().is_empty() {
             cfg.model = default_model_for(&cfg.provider).to_string();

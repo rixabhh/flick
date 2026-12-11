@@ -3,6 +3,7 @@
 use crate::analytics::Analytics;
 use crate::config::{self, Command, Config};
 use crate::date::{LocalDate, now_clock};
+use crate::reply::ComposerSession;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -53,6 +54,7 @@ pub struct Shared {
     pub log_revision: u64,
     pub toasts: VecDeque<ToastMsg>,
     pub show_window: bool,
+    pub composer_request: Option<ComposerSession>,
     pub quit: bool,
 }
 
@@ -93,6 +95,7 @@ impl Shared {
             log_revision: 1,
             toasts: VecDeque::new(),
             show_window: false,
+            composer_request: None,
             quit: false,
         }
     }

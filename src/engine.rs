@@ -14,7 +14,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, PostQuitMessage, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_INPUT,
+    DefWindowProcW, DestroyWindow, PostQuitMessage, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_HOTKEY,
+    WM_INPUT,
 };
 
 pub struct Core {
@@ -142,6 +143,14 @@ fn run_engine(shared: Arc<Mutex<Shared>>, core: Arc<Mutex<Core>>, hwnd_slot: Arc
             true,
         );
     }
+    let composer_shortcut = shared::lock(&shared).config.composer_shortcut.clone();
+    if !win::register_hotkey(hwnd, win::HOTKEY_REPLY, &composer_shortcut) {
+        shared::lock(&shared).notify(
+            "Reply shortcut unavailable",
+            format!("{composer_shortcut} is already used by another app. Change it in Shortcuts."),
+            ToastKind::Warning,
+        );
+    }
     let tray = win::add_tray(hwnd);
     {
         let mut s = shared::lock(&shared);
@@ -164,6 +173,7 @@ fn run_engine(shared: Arc<Mutex<Shared>>, core: Arc<Mutex<Core>>, hwnd_slot: Arc
 
     start_watcher(shared.clone(), core.clone());
     win::run_message_loop();
+    win::unregister_hotkey(hwnd, win::HOTKEY_REPLY);
     win::remove_tray(hwnd);
     shared::lock(&shared).log(LogLevel::Info, "Keyboard listener stopped.");
 }
@@ -214,11 +224,18 @@ unsafe extern "system" fn wnd_proc(
             }
             0
         }
+        WM_HOTKEY => {
+            if wparam as i32 == win::HOTKEY_REPLY {
+                open_reply();
+            }
+            0
+        }
         WM_CLOSE => {
             unsafe { DestroyWindow(hwnd) };
             0
         }
         WM_DESTROY => {
+            win::unregister_hotkey(hwnd as isize, win::HOTKEY_REPLY);
             win::remove_tray(hwnd as isize);
             unsafe { PostQuitMessage(0) };
             0
@@ -291,6 +308,18 @@ fn request_exit() {
         s.quit = true;
         s.request_repaint();
     }
+}
+
+fn open_reply() {
+    let (Some(shared), Some(core)) = (SHARED.get(), CORE.get()) else {
+        return;
+    };
+    if shared::lock(shared).paused {
+        return;
+    }
+    let shared = Arc::clone(shared);
+    let core = Arc::clone(core);
+    thread::spawn(move || crate::reply::capture_and_request(&shared, &core));
 }
 
 fn on_keystroke(vkey: u16, scan: u16) {
@@ -587,6 +616,17 @@ fn start_watcher(shared: Arc<Mutex<Shared>>, core: Arc<Mutex<Core>>) {
                 }
             }
             let hwnd = core.lock().unwrap_or_else(|p| p.into_inner()).hwnd;
+            win::unregister_hotkey(hwnd, win::HOTKEY_REPLY);
+            if !win::register_hotkey(hwnd, win::HOTKEY_REPLY, &notify.composer_shortcut) {
+                shared::lock(&shared).notify(
+                    "Reply shortcut unavailable",
+                    format!(
+                        "{} is already used by another app. Change it in Shortcuts.",
+                        notify.composer_shortcut
+                    ),
+                    ToastKind::Warning,
+                );
+            }
             win::notify_tray(
                 hwnd,
                 "Flick",
