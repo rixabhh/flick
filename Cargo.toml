@@ -5,8 +5,8 @@ edition = "2024"
 description = "Flick — type, transform, done. A native system-wide AI writing assistant."
 authors = ["Flick"]
 license = "MIT"
-repository = "https://github.com/pyxslabs/flick"
-homepage = "https://github.com/pyxslabs/flick"
+repository = "https://github.com/rixabhh/flick"
+homepage = "https://github.com/rixabhh/flick"
 
 [dependencies]
 slint = "1.6"
@@ -59,7 +59,7 @@ out-dir = "dist"
 icons = ["assets/flick-logo.png", "assets/flick.ico"]
 category = "Productivity"
 license-file = "LICENSE"
-homepage = "https://github.com/pyxslabs/flick"
+homepage = "https://github.com/rixabhh/flick"
 long-description = "A fast, private-by-default native writing assistant for system-wide text transformation, reply composition, and dictation."
 
 [package.metadata.packager.macos]

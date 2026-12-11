@@ -82,9 +82,10 @@ pub fn start(shared: Arc<Mutex<Shared>>) -> EngineHandle {
             LogLevel::Success,
             "Flick keyboard listener started. macOS requires Accessibility permission; Linux global triggers require an X11 session.",
         );
+        let callback_shared = Arc::clone(&listener_shared);
         let result = rdev::listen(move |event| {
             if !listener_stop.load(Ordering::Acquire) {
-                on_event(&listener_shared, &listener_core, event);
+                on_event(&callback_shared, &listener_core, event);
             }
         });
         if let Err(error) = result {
