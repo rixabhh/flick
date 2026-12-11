@@ -1,0 +1,1970 @@
+// Flick — Slint UI.
+// Design language: macOS floating utility panel (NSPanel / Spotlight vocabulary).
+// Translucent glass layers over a graphite backdrop, specular hairlines, 10px
+// inset cards, 8px tiles, one amber brand accent. Inter for UI, JetBrains Mono
+// for triggers, Lucide for iconography.
+
+import "../../assets/fonts/Inter-Variable.ttf";
+import "../../assets/fonts/JetBrainsMono-Variable.ttf";
+import "../../assets/fonts/lucide.ttf";
+
+import { LineEdit, ComboBox, Slider, TextEdit, ScrollView, Palette } from "std-widgets.slint";
+
+global Theme {
+    // Backdrop behind the rounded panel (visible in the four corners).
+    out property <color> backdrop: #0d0d10;
+    out property <color> bg: #161619;
+
+    // Glass layers: whites over the backdrop gradient.
+    out property <color> surface: #ffffff0f;
+    out property <color> surface-2: #ffffff16;
+    out property <color> surface-3: #ffffff22;
+    out property <color> line: #ffffff14;
+    out property <color> line-2: #ffffff26;
+    out property <color> rim: #ffffff2e;
+    out property <color> track: #00000033;
+    out property <color> well: #0000003d;
+
+    out property <color> text: #f5f5f7;
+    out property <color> muted: #ebebf599;
+    out property <color> faint: #ebebf566;
+
+    out property <color> amber: #f5c451;
+    out property <color> amber-hi: #ffd97a;
+    out property <color> on-amber: #1c1405;
+    out property <color> amber-tint: #f5c4511f;
+    out property <color> amber-line: #f5c45159;
+    out property <color> amber-dim: #8a7133;
+
+    out property <color> green: #32d74b;
+    out property <color> green-tint: #32d74b1f;
+    out property <color> red: #ff453a;
+    out property <color> red-tint: #ff453a1f;
+    out property <color> blue: #0a84ff;
+    out property <color> blue-tint: #0a84ff1f;
+    out property <color> yellow: #ffd60a;
+}
+
+export struct WeekBar {
+    day: string,
+    value: string,
+    h: length,
+    today: bool,
+}
+
+export struct TopCommand {
+    rank: string,
+    name: string,
+    count: string,
+    w: length,
+}
+
+export struct KeyRow {
+    idx: int,
+    masked: string,
+}
+
+export struct CommandItem {
+    idx: int,
+    trigger: string,
+    kind: string,
+    preview: string,
+    detail: string,
+    detail-label: string,
+    expanded: bool,
+}
+
+// ---------------------------------------------------------------- type
+
+component Icon inherits Text {
+    in property <string> glyph;
+    in property <length> size: 15px;
+    width: root.size;
+    height: root.size;
+    text: root.glyph;
+    font-family: "lucide";
+    font-size: root.size;
+    color: Theme.muted;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+component Body inherits Text {
+    font-family: "Inter";
+    font-size: 12px;
+    font-weight: 400;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Caption inherits Text {
+    font-family: "Inter";
+    font-size: 10.5px;
+    font-weight: 400;
+    color: Theme.muted;
+    vertical-alignment: center;
+}
+
+component Eyebrow inherits Text {
+    font-family: "Inter";
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    color: Theme.faint;
+    vertical-alignment: center;
+}
+
+component Title inherits Text {
+    font-family: "Inter";
+    font-size: 12.5px;
+    font-weight: 600;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Mono inherits Text {
+    font-family: "JetBrains Mono";
+    font-size: 11px;
+    font-weight: 500;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component FieldLabel inherits Text {
+    font-family: "Inter";
+    font-size: 10px;
+    font-weight: 500;
+    color: Theme.faint;
+    vertical-alignment: center;
+}
+
+// ---------------------------------------------------------------- surfaces
+
+component Hairline inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component Card inherits Rectangle {
+    border-radius: 10px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+
+    // Specular top rim — the 1px highlight that reads as glass.
+    Rectangle {
+        x: 8px;
+        y: 0px;
+        width: parent.width - 16px;
+        height: 1px;
+        background: #ffffff1f;
+    }
+
+    @children
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+
+    height: 20px;
+    border-radius: 6px;
+    background: root.accent ? Theme.amber-tint : Theme.surface-2;
+    border-width: 1px;
+    border-color: root.accent ? Theme.amber-line : Theme.line;
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-family: "Inter";
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            color: root.accent ? Theme.amber : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Button inherits Rectangle {
+    in property <string> label;
+    in property <string> icon: "";
+    in property <int> kind: 0; // 0 secondary, 1 primary, 2 ghost, 3 danger
+    in property <length> w: 88px;
+    callback clicked();
+
+    width: root.w;
+    height: 29px;
+    border-radius: 8px;
+    background: root.kind == 1 ? Theme.amber : root.kind == 2 ? transparent : root.kind == 3 ? transparent : Theme.surface-2;
+    border-width: root.kind == 1 || root.kind == 2 || root.kind == 3 ? 0px : 1px;
+    border-color: Theme.line-2;
+    drop-shadow-color: root.kind == 1 ? #f5c45133 : transparent;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 2px;
+
+    property <color> fg: root.kind == 1 ? Theme.on-amber : root.kind == 3 ? Theme.red : root.kind == 2 ? Theme.muted : Theme.text;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.icon != "" : Icon {
+            glyph: root.icon;
+            size: 12px;
+            color: root.fg;
+        }
+        Text {
+            text: root.label;
+            font-family: "Inter";
+            font-size: 11px;
+            font-weight: 600;
+            color: root.fg;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    animate background { duration: 110ms; }
+
+    states [
+        hover when touch.has-hover : {
+            background: root.kind == 1 ? Theme.amber-hi : root.kind == 3 ? Theme.red-tint : root.kind == 2 ? Theme.surface : Theme.surface-3;
+        }
+        pressed when touch.pressed : {
+            opacity: 0.82;
+        }
+    ]
+}
+
+component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: transparent;
+
+    Icon {
+        glyph: root.glyph;
+        size: 13px;
+        color: root.danger ? Theme.faint : root.active ? Theme.amber : Theme.muted;
+        width: 100%;
+        height: 100%;
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    animate background { duration: 110ms; }
+
+    states [
+        hover when touch.has-hover : {
+            background: root.danger ? Theme.red-tint : Theme.surface-2;
+        }
+        pressed when touch.pressed : {
+            opacity: 0.78;
+        }
+    ]
+}
+
+// ---------------------------------------------------------------- chrome
+
+component TrafficLight inherits Rectangle {
+    in property <color> dot;
+    callback clicked();
+
+    width: 20px;
+    height: 20px;
+    background: transparent;
+
+    Rectangle {
+        width: 12px;
+        height: 12px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 6px;
+        background: root.dot;
+        border-width: 1px;
+        border-color: #00000040;
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    states [
+        hover when touch.has-hover : { opacity: 0.75; }
+        pressed when touch.pressed : { opacity: 0.6; }
+    ]
+}
+
+component StatCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> sub;
+    in property <string> glyph;
+    in property <bool> accent: false;
+
+    height: 74px;
+    border-radius: 9px;
+    background: root.accent ? Theme.amber-tint : Theme.surface;
+    border-width: 1px;
+    border-color: root.accent ? Theme.amber-line : Theme.line;
+
+    Rectangle {
+        x: 7px;
+        y: 0px;
+        width: parent.width - 14px;
+        height: 1px;
+        background: #ffffff1f;
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 0px;
+
+        HorizontalLayout {
+            height: 17px;
+            spacing: 6px;
+
+            Eyebrow {
+                text: root.label;
+                font-size: 8px;
+                color: root.accent ? Theme.amber : Theme.faint;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Rectangle {
+                width: 19px;
+                height: 19px;
+                border-radius: 6px;
+                background: root.accent ? #f5c45126 : Theme.surface-2;
+                Icon {
+                    glyph: root.glyph;
+                    size: 10px;
+                    color: root.accent ? Theme.amber : Theme.faint;
+                    width: 100%;
+                    height: 100%;
+                }
+            }
+        }
+        Text {
+            text: root.value;
+            font-family: "Inter";
+            font-size: 20px;
+            font-weight: 600;
+            color: root.accent ? Theme.amber : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Caption {
+            text: root.sub;
+            font-size: 9px;
+            color: Theme.faint;
+            overflow: elide;
+        }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 6px;
+    background: root.selected ? Theme.surface-3 : transparent;
+    border-width: root.selected ? 1px : 0px;
+    border-color: Theme.line-2;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        Icon {
+            glyph: root.glyph;
+            size: 12px;
+            color: root.selected ? Theme.amber : Theme.faint;
+        }
+        Text {
+            text: root.label;
+            font-family: "Inter";
+            font-size: 10.5px;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? Theme.text : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    animate background { duration: 110ms; }
+
+    states [
+        hover when touch.has-hover && !root.selected : {
+            background: Theme.surface;
+        }
+    ]
+}
+
+component CommandRow inherits Rectangle {
+    in property <int> idx;
+    in property <string> trigger;
+    in property <string> kind;
+    in property <string> preview;
+    in property <string> detail;
+    in property <string> detail-label;
+    in property <bool> expanded;
+    callback toggle(int);
+    callback remove(int);
+
+    height: root.expanded ? 118px : 48px;
+    border-radius: 8px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+
+    VerticalLayout {
+        padding-left: 9px;
+        padding-right: 5px;
+        padding-top: 9px;
+        padding-bottom: 7px;
+        spacing: 7px;
+
+        HorizontalLayout {
+            height: 22px;
+            spacing: 7px;
+
+            Rectangle {
+                width: 94px;
+                height: 22px;
+                border-radius: 6px;
+                background: Theme.amber-tint;
+                border-width: 1px;
+                border-color: Theme.amber-line;
+                Mono {
+                    text: root.trigger;
+                    font-size: 9.5px;
+                    font-weight: 600;
+                    color: Theme.amber;
+                    width: 100%;
+                    height: 100%;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            Rectangle {
+                width: 46px;
+                height: 22px;
+                border-radius: 6px;
+                background: root.kind == "AI" ? Theme.amber-tint : root.kind == "Shell" ? Theme.green-tint : Theme.blue-tint;
+                Text {
+                    text: root.kind;
+                    font-family: "Inter";
+                    font-size: 8px;
+                    font-weight: 600;
+                    color: root.kind == "AI" ? Theme.amber : root.kind == "Shell" ? Theme.green : Theme.blue;
+                    width: 100%;
+                    height: 100%;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Caption {
+                text: root.preview;
+                font-size: 10.5px;
+                color: Theme.muted;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            IconButton {
+                glyph: root.expanded ? "\u{e070}" : "\u{e06d}";
+                active: root.expanded;
+                width: 24px;
+                height: 24px;
+                clicked => { root.toggle(root.idx); }
+            }
+            IconButton {
+                glyph: "\u{e18e}";
+                danger: true;
+                width: 24px;
+                height: 24px;
+                clicked => { root.remove(root.idx); }
+            }
+        }
+
+        if root.expanded : Hairline {}
+
+        if root.expanded : VerticalLayout {
+            spacing: 3px;
+            Eyebrow { text: root.detail-label; font-size: 8px; }
+            Text {
+                text: root.detail;
+                font-family: "Inter";
+                font-size: 10.5px;
+                color: Theme.muted;
+                wrap: word-wrap;
+                overflow: elide;
+                max-lines: 2;
+                height: 31px;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.toggle(root.idx); }
+    }
+
+    animate background { duration: 110ms; }
+
+    states [
+        hover when touch.has-hover : {
+            background: Theme.surface-2;
+        }
+    ]
+}
+
+component Toast inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <int> kind;
+
+    width: 292px;
+    height: 58px;
+    border-radius: 11px;
+    background: #1e1e22e6;
+    border-width: 1px;
+    border-color: Theme.rim;
+    drop-shadow-color: #000000a0;
+    drop-shadow-blur: 22px;
+    drop-shadow-offset-y: 8px;
+
+    Rectangle {
+        x: 7px;
+        y: 0px;
+        width: parent.width - 14px;
+        height: 1px;
+        background: #ffffff33;
+    }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 9px;
+
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            background: root.kind == 2 ? Theme.red-tint : root.kind == 1 ? Theme.green-tint : Theme.blue-tint;
+            Icon {
+                glyph: root.kind == 2 ? "\u{e077}" : root.kind == 1 ? "\u{e226}" : "\u{e0f9}";
+                size: 12px;
+                color: root.kind == 2 ? Theme.red : root.kind == 1 ? Theme.green : Theme.blue;
+                width: 100%;
+                height: 100%;
+            }
+        }
+        VerticalLayout {
+            spacing: 0px;
+            alignment: center;
+            Body {
+                text: root.title;
+                font-size: 11.5px;
+                font-weight: 600;
+            }
+            Caption {
+                text: root.body;
+                font-size: 9.5px;
+                wrap: word-wrap;
+                max-lines: 2;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- window
+
+export component MainWindow inherits Window {
+    title: "Flick";
+    width: 760px;
+    height: 560px;
+    background: Theme.backdrop;
+    no-frame: true;
+    resize-border-width: 6px;
+    always-on-top: root.pinned;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    in-out property <string> page: "Home";
+    in property <string> version: "1.0.0";
+    in-out property <bool> pinned: false;
+
+    // Home
+    in property <string> month_label: "";
+    in property <string> month_total: "0";
+    in property <string> month_top: "Nothing yet";
+    in property <string> month_top_count: "0 runs";
+    in property <string> week_total: "0";
+    in property <[WeekBar]> week;
+    in property <[TopCommand]> top_commands;
+    in property <bool> has_recent: false;
+    in property <string> last_command: "";
+    in property <string> last_meta: "";
+
+    // Services
+    in property <[string]> providers;
+    in-out property <int> provider_index: 0;
+    in property <string> provider_note: "";
+    in-out property <string> model: "";
+    in-out property <string> endpoint: "";
+    in property <bool> needs_endpoint: false;
+    in property <[string]> models;
+    in property <bool> has_models: false;
+    in property <int> key_count: 0;
+    in property <string> key_count_label: "0 keys";
+    in property <[KeyRow]> keys;
+    in-out property <string> key_draft: "";
+    in property <string> test_status: "";
+    in property <color> test_color: Theme.faint;
+
+    // Commands
+    in property <[CommandItem]> commands;
+    in property <int> command_count: 0;
+    in-out property <string> search: "";
+    in-out property <string> add_trigger: "";
+    in-out property <string> add_body: "";
+    in-out property <int> add_kind: 0;
+    in property <string> add_placeholder: "Describe how the text should change";
+
+    // Settings
+    in-out property <float> temperature: 0.7;
+    in property <string> temperature_label: "0.70";
+    in-out property <float> key_delay: 60;
+    in property <string> key_delay_label: "60 ms";
+    in property <string> update_status: "";
+    in property <color> update_color: Theme.faint;
+
+    // Chrome
+    in property <string> prefix: "!";
+    in property <bool> paused: false;
+    in property <string> paused_label: "Pause triggers";
+    in property <color> paused_bg: Theme.amber;
+    in property <color> paused_fg: Theme.on-amber;
+    in property <string> env_label: "Listening";
+    in property <color> env_color: Theme.green;
+
+    // Toast
+    in property <bool> toast_visible: false;
+    in property <string> toast_title: "";
+    in property <string> toast_body: "";
+    in property <int> toast_kind: 0;
+
+    callback navigate(string);
+    callback save();
+    callback toggle_paused();
+    callback quit();
+    callback minimize();
+
+    callback provider_selected(string);
+    callback model_changed(string);
+    callback endpoint_changed(string);
+    callback fetch_models();
+    callback key_changed(string);
+    callback add_key();
+    callback remove_key(int);
+    callback test_connection();
+
+    callback search_changed(string);
+    callback add_trigger_changed(string);
+    callback add_body_changed(string);
+    callback add_kind_changed(int);
+    callback add_command();
+    callback toggle_command(int);
+    callback remove_command(int);
+
+    callback temperature_changed(float);
+    callback key_delay_changed(float);
+    callback check_updates();
+
+    // Rounded floating panel. The window itself is frameless and square; the
+    // 1px inset keeps the rounded rim readable against the dim backdrop.
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 13px;
+        background: @linear-gradient(175deg, #24242a 0%, #1d1d21 42%, #17171a 100%);
+        border-width: 1px;
+        border-color: Theme.rim;
+        clip: true;
+
+        // Ambient amber bloom in the top-left, like light through the panel.
+        Rectangle {
+            x: -120px;
+            y: -160px;
+            width: 420px;
+            height: 380px;
+            background: @radial-gradient(circle, #f5c45114 0%, #f5c45100 70%);
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+            // -------------------------------------------------------- header
+            Rectangle {
+                height: 44px;
+                background: transparent;
+
+                WindowMoveArea { }
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 7px;
+
+                    Rectangle {
+                        width: 64px;
+                        height: 20px;
+                        background: transparent;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: center;
+                            TrafficLight {
+                                dot: #ff5f57;
+                                clicked => { root.quit(); }
+                            }
+                            TrafficLight {
+                                dot: #febc2e;
+                                clicked => { root.minimize(); }
+                            }
+                            TrafficLight {
+                                dot: root.pinned ? #32d74b : #32d74b1f;
+                                clicked => { root.pinned = !root.pinned; }
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 3px; background: transparent; }
+
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 7px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.line-2;
+                        Image {
+                            source: @image-url("../../assets/flick-logo.png");
+                            width: 14px;
+                            height: 14px;
+                            image-fit: contain;
+                            colorize: Theme.amber;
+                        }
+                    }
+                    Text {
+                        text: "Flick";
+                        font-family: "Inter";
+                        font-size: 13px;
+                        font-weight: 600;
+                        letter-spacing: -0.1px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 38px;
+                        height: 17px;
+                        border-radius: 5px;
+                        background: Theme.well;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "v" + root.version;
+                            font-family: "JetBrains Mono";
+                            font-size: 8px;
+                            font-weight: 500;
+                            color: Theme.faint;
+                            width: 100%;
+                            height: 100%;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; background: transparent; }
+
+                    Rectangle {
+                        width: 86px;
+                        height: 21px;
+                        border-radius: 10px;
+                        background: Theme.well;
+                        border-width: 1px;
+                        border-color: Theme.line;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            alignment: center;
+                            Rectangle {
+                                width: 5px;
+                                height: 5px;
+                                border-radius: 3px;
+                                background: root.env_color;
+                            }
+                            Text {
+                                text: root.env_label;
+                                font-family: "Inter";
+                                font-size: 9.5px;
+                                font-weight: 500;
+                                color: root.env_color;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 2px; background: transparent; }
+
+                    Button {
+                        label: "Save";
+                        icon: "\u{e14d}";
+                        w: 66px;
+                        clicked => { root.save(); }
+                    }
+
+                    Rectangle {
+                        width: 130px;
+                        height: 29px;
+                        border-radius: 8px;
+                        background: root.paused_bg;
+                        drop-shadow-color: root.paused ? #f5c4512a : #32d74b1a;
+                        drop-shadow-blur: 12px;
+                        drop-shadow-offset-y: 2px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            Icon {
+                                glyph: root.paused ? "\u{e13c}" : "\u{e12e}";
+                                size: 12px;
+                                color: root.paused_fg;
+                            }
+                            Text {
+                                text: root.paused_label;
+                                font-family: "Inter";
+                                font-size: 10.5px;
+                                font-weight: 600;
+                                color: root.paused_fg;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        touch := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle_paused(); }
+                        }
+                        animate background { duration: 150ms; }
+                        states [
+                            hover when touch.has-hover : { opacity: 0.9; }
+                            pressed when touch.pressed : { opacity: 0.8; }
+                        ]
+                    }
+                }
+            }
+
+            // -------------------------------------------------------- tabs
+            Rectangle {
+                height: 40px;
+                background: transparent;
+
+                // macOS segmented control: a recessed well, 2px gutters.
+                Rectangle {
+                    x: 12px;
+                    y: 5px;
+                    width: parent.width - 24px;
+                    height: 29px;
+                    border-radius: 8px;
+                    background: Theme.well;
+                    border-width: 1px;
+                    border-color: Theme.line;
+
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+
+                        Tab {
+                            label: "Home";
+                            glyph: "\u{e0f5}";
+                            selected: root.page == "Home";
+                            horizontal-stretch: 1;
+                            clicked => { root.navigate("Home"); }
+                        }
+                        Tab {
+                            label: "Services";
+                            glyph: "\u{e37f}";
+                            selected: root.page == "Services";
+                            horizontal-stretch: 1;
+                            clicked => { root.navigate("Services"); }
+                        }
+                        Tab {
+                            label: "Commands";
+                            glyph: "\u{e181}";
+                            selected: root.page == "Commands";
+                            horizontal-stretch: 1;
+                            clicked => { root.navigate("Commands"); }
+                        }
+                        Tab {
+                            label: "Settings";
+                            glyph: "\u{e154}";
+                            selected: root.page == "Settings";
+                            horizontal-stretch: 1;
+                            clicked => { root.navigate("Settings"); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: Theme.line;
+                }
+            }
+
+            // -------------------------------------------------------- body
+            Rectangle {
+                vertical-stretch: 1;
+                background: transparent;
+
+                ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    vertical-scrollbar-policy: as-needed;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 14px;
+                        padding-bottom: 14px;
+                        spacing: 0px;
+
+                        // ============================================ HOME
+                        if root.page == "Home" : VerticalLayout {
+                            spacing: 0px;
+
+                            HorizontalLayout {
+                                height: 20px;
+                                spacing: 7px;
+                                Text {
+                                    text: "Activity";
+                                    font-family: "Inter";
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    letter-spacing: -0.15px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "Your words, transformed.";
+                                    font-family: "Inter";
+                                    font-size: 10px;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                Text {
+                                    text: root.month_label;
+                                    font-family: "Inter";
+                                    font-size: 9.5px;
+                                    font-weight: 500;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            HorizontalLayout {
+                                height: 74px;
+                                spacing: 10px;
+
+                                StatCard {
+                                    label: "COMMANDS THIS MONTH";
+                                    value: root.month_total;
+                                    sub: "across every command";
+                                    glyph: "\u{e181}";
+                                    horizontal-stretch: 1;
+                                }
+                                StatCard {
+                                    label: "MOST USED";
+                                    value: root.month_top;
+                                    sub: root.month_top_count;
+                                    glyph: "\u{e412}";
+                                    accent: true;
+                                    horizontal-stretch: 1;
+                                }
+                                StatCard {
+                                    label: "LAST 7 DAYS";
+                                    value: root.week_total;
+                                    sub: "commands run";
+                                    glyph: "\u{e038}";
+                                    horizontal-stretch: 1;
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 150px;
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        height: 17px;
+                                        spacing: 8px;
+                                        Title { text: "Last 7 days"; }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption { text: root.week_total + " total"; color: Theme.faint; }
+                                    }
+
+                                    HorizontalLayout {
+                                        vertical-stretch: 1;
+                                        alignment: space-around;
+
+                                        for b in root.week : VerticalLayout {
+                                            width: 40px;
+                                            alignment: end;
+                                            spacing: 4px;
+
+                                            Text {
+                                                text: b.value;
+                                                font-family: "Inter";
+                                                font-size: 8.5px;
+                                                font-weight: 500;
+                                                color: b.today ? Theme.amber : Theme.faint;
+                                                width: 100%;
+                                                horizontal-alignment: center;
+                                            }
+                                            Rectangle {
+                                                width: 24px;
+                                                height: 58px;
+                                                border-radius: 4px;
+                                                background: Theme.track;
+
+                                                Rectangle {
+                                                    width: 100%;
+                                                    height: b.h;
+                                                    y: parent.height - self.height;
+                                                    border-radius: 4px;
+                                                    background: b.today ? Theme.amber : Theme.amber-dim;
+                                                }
+                                            }
+                                            Text {
+                                                text: b.day;
+                                                font-family: "Inter";
+                                                font-size: 8.5px;
+                                                font-weight: b.today ? 600 : 400;
+                                                color: b.today ? Theme.text : Theme.faint;
+                                                width: 100%;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            HorizontalLayout {
+                                height: 124px;
+                                spacing: 10px;
+
+                                Card {
+                                    horizontal-stretch: 1;
+
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        spacing: 4px;
+
+                                        HorizontalLayout {
+                                            height: 16px;
+                                            spacing: 8px;
+                                            Title { text: "Top commands"; }
+                                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                                            Caption { text: "Last 7 days"; color: Theme.faint; }
+                                        }
+
+                                        if root.top_commands.length == 0 : VerticalLayout {
+                                            vertical-stretch: 1;
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text {
+                                                text: "No runs yet this week";
+                                                font-family: "Inter";
+                                                font-size: 11px;
+                                                font-weight: 500;
+                                                color: Theme.muted;
+                                                horizontal-alignment: center;
+                                            }
+                                            Text {
+                                                text: "Your most-used commands will appear here.";
+                                                font-family: "Inter";
+                                                font-size: 9px;
+                                                color: Theme.faint;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+
+                                        for t in root.top_commands : HorizontalLayout {
+                                            height: 23px;
+                                            spacing: 7px;
+
+                                            Text {
+                                                text: t.rank;
+                                                font-family: "JetBrains Mono";
+                                                font-size: 8px;
+                                                color: Theme.faint;
+                                                width: 12px;
+                                                vertical-alignment: center;
+                                            }
+                                            Mono {
+                                                text: t.name;
+                                                font-size: 9.5px;
+                                                color: Theme.text;
+                                                width: 88px;
+                                                overflow: elide;
+                                            }
+                                            Rectangle {
+                                                width: 112px;
+                                                height: 4px;
+                                                border-radius: 2px;
+                                                background: Theme.track;
+
+                                                Rectangle {
+                                                    width: t.w;
+                                                    height: 100%;
+                                                    border-radius: 2px;
+                                                    background: Theme.amber-dim;
+                                                }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                                            Caption {
+                                                text: t.count;
+                                                font-size: 9px;
+                                                color: Theme.faint;
+                                                width: 26px;
+                                                horizontal-alignment: right;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Card {
+                                    width: 236px;
+
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        spacing: 3px;
+
+                                        HorizontalLayout {
+                                            height: 16px;
+                                            spacing: 6px;
+                                            Eyebrow { text: "RECENT"; font-size: 8px; }
+                                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                                            Icon { glyph: "\u{e087}"; size: 10px; color: Theme.faint; }
+                                        }
+
+                                        if root.has_recent : Text {
+                                            text: root.last_command;
+                                            font-family: "JetBrains Mono";
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.amber;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        if root.has_recent : Caption {
+                                            text: root.last_meta;
+                                            font-size: 9px;
+                                            color: Theme.muted;
+                                            overflow: elide;
+                                        }
+                                        if !root.has_recent : Text {
+                                            text: "No activity yet";
+                                            font-family: "Inter";
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                            vertical-alignment: center;
+                                        }
+                                        if !root.has_recent : Text {
+                                            text: "Run your first command to see it here.";
+                                            font-family: "Inter";
+                                            font-size: 9px;
+                                            color: Theme.faint;
+                                            wrap: word-wrap;
+                                            max-lines: 2;
+                                        }
+
+                                        Rectangle { vertical-stretch: 1; background: transparent; }
+                                        Hairline {}
+                                        Caption {
+                                            text: "Everything stays on this PC.";
+                                            font-size: 8.5px;
+                                            color: Theme.faint;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ============================================ SERVICES
+                        if root.page == "Services" : VerticalLayout {
+                            spacing: 0px;
+
+                            HorizontalLayout {
+                                height: 20px;
+                                spacing: 7px;
+                                Text {
+                                    text: "AI service";
+                                    font-family: "Inter";
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    letter-spacing: -0.15px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "Connect the model that rewrites your text.";
+                                    font-family: "Inter";
+                                    font-size: 10px;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Chip { label: "LOCAL KEYS"; }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: root.needs_endpoint ? (root.has_models ? 276px : 224px) : (root.has_models ? 224px : 172px);
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        spacing: 12px;
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 4px;
+                                            FieldLabel { text: "Provider"; }
+                                            ComboBox {
+                                                width: 100%;
+                                                height: 30px;
+                                                model: root.providers;
+                                                current-index <=> root.provider_index;
+                                                selected(v) => { root.provider_selected(v); }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 4px;
+                                            FieldLabel { text: "Model"; }
+                                            HorizontalLayout {
+                                                spacing: 7px;
+                                                LineEdit {
+                                                    horizontal-stretch: 1;
+                                                    height: 30px;
+                                                    font-size: 11px;
+                                                    text <=> root.model;
+                                                    placeholder-text: "Model name";
+                                                    edited(v) => { root.model_changed(v); }
+                                                }
+                                                Button {
+                                                    label: "Fetch";
+                                                    icon: "\u{e145}";
+                                                    w: 76px;
+                                                    clicked => { root.fetch_models(); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.provider_note;
+                                        font-family: "Inter";
+                                        font-size: 9px;
+                                        color: Theme.faint;
+                                        overflow: elide;
+                                    }
+
+                                    if root.has_models : VerticalLayout {
+                                        spacing: 4px;
+                                        FieldLabel { text: "Available models"; }
+                                        ComboBox {
+                                            width: 100%;
+                                            height: 30px;
+                                            model: root.models;
+                                            current-value <=> root.model;
+                                            selected(v) => { root.model_changed(v); }
+                                        }
+                                    }
+
+                                    if root.needs_endpoint : VerticalLayout {
+                                        spacing: 4px;
+                                        FieldLabel { text: "Endpoint"; }
+                                        LineEdit {
+                                            width: 100%;
+                                            height: 30px;
+                                            font-size: 11px;
+                                            text <=> root.endpoint;
+                                            placeholder-text: "https://your-endpoint/v1";
+                                            edited(v) => { root.endpoint_changed(v); }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        FieldLabel { text: "API key"; }
+                                        HorizontalLayout {
+                                            spacing: 7px;
+                                            LineEdit {
+                                                horizontal-stretch: 1;
+                                                height: 30px;
+                                                font-size: 11px;
+                                                text <=> root.key_draft;
+                                                placeholder-text: "Paste an API key";
+                                                edited(v) => { root.key_changed(v); }
+                                            }
+                                            Button {
+                                                label: "Add";
+                                                icon: "\u{e13d}";
+                                                kind: 1;
+                                                w: 72px;
+                                                clicked => { root.add_key(); }
+                                            }
+                                            Button {
+                                                label: "Test";
+                                                icon: "\u{e226}";
+                                                w: 76px;
+                                                clicked => { root.test_connection(); }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 13px;
+                                        spacing: 6px;
+
+                                        Rectangle {
+                                            width: 5px;
+                                            height: 5px;
+                                            border-radius: 3px;
+                                            background: root.test_color;
+                                        }
+                                        Text {
+                                            text: root.test_status;
+                                            font-family: "Inter";
+                                            font-size: 9px;
+                                            color: root.test_color;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                        Caption {
+                                            text: "Keys stay on this device.";
+                                            font-size: 8.5px;
+                                            color: Theme.faint;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 148px;
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 7px;
+
+                                    HorizontalLayout {
+                                        height: 18px;
+                                        spacing: 7px;
+                                        Title { text: "API keys"; }
+                                        Chip { label: root.key_count_label; }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption { text: "Rotated automatically"; color: Theme.faint; }
+                                    }
+
+                                    if root.key_count == 0 : VerticalLayout {
+                                        vertical-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Icon { glyph: "\u{e4a3}"; size: 15px; color: Theme.faint; }
+                                        Text {
+                                            text: "No API keys yet";
+                                            font-family: "Inter";
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Theme.muted;
+                                        }
+                                        Caption {
+                                            text: "Add a key above to start using AI commands.";
+                                            font-size: 9px;
+                                            color: Theme.faint;
+                                        }
+                                    }
+
+                                    if root.key_count > 0 : Flickable {
+                                        vertical-stretch: 1;
+                                        width: 100%;
+
+                                        VerticalLayout {
+                                            width: parent.width;
+                                            spacing: 5px;
+
+                                            for k in root.keys : Rectangle {
+                                                height: 31px;
+                                                border-radius: 7px;
+                                                background: Theme.surface-2;
+                                                border-width: 1px;
+                                                border-color: Theme.line;
+
+                                                HorizontalLayout {
+                                                    padding-left: 9px;
+                                                    padding-right: 3px;
+                                                    spacing: 7px;
+                                                    Icon { glyph: "\u{e4a3}"; size: 10px; color: Theme.faint; }
+                                                    Mono {
+                                                        text: k.masked;
+                                                        font-size: 9.5px;
+                                                        color: Theme.muted;
+                                                        horizontal-stretch: 1;
+                                                        overflow: elide;
+                                                    }
+                                                    Caption { text: "Active"; font-size: 8px; color: Theme.green; }
+                                                    IconButton {
+                                                        glyph: "\u{e18e}";
+                                                        danger: true;
+                                                        width: 24px;
+                                                        height: 24px;
+                                                        clicked => { root.remove_key(k.idx); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ============================================ COMMANDS
+                        if root.page == "Commands" : VerticalLayout {
+                            spacing: 0px;
+
+                            HorizontalLayout {
+                                height: 30px;
+                                spacing: 7px;
+
+                                Icon { glyph: "\u{e151}"; size: 12px; color: Theme.faint; }
+                                LineEdit {
+                                    width: 300px;
+                                    height: 30px;
+                                    font-size: 11px;
+                                    text <=> root.search;
+                                    placeholder-text: "Search triggers, prompts, replacements";
+                                    edited(v) => { root.search_changed(v); }
+                                }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                Chip {
+                                    label: root.command_count + (root.command_count == 1 ? " command" : " commands");
+                                }
+                                Text {
+                                    text: "Type text, then " + root.prefix;
+                                    font-family: "Inter";
+                                    font-size: 9px;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 142px;
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 7px;
+
+                                    HorizontalLayout {
+                                        height: 17px;
+                                        spacing: 8px;
+                                        Title { text: "New command"; }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption { text: "AI rewrites · Local inserts fixed text"; color: Theme.faint; }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 29px;
+                                        spacing: 7px;
+
+                                        Rectangle {
+                                            width: 27px;
+                                            height: 29px;
+                                            border-radius: 7px;
+                                            background: Theme.amber-tint;
+                                            border-width: 1px;
+                                            border-color: Theme.amber-line;
+                                            Mono {
+                                                text: root.prefix;
+                                                font-size: 11px;
+                                                font-weight: 600;
+                                                color: Theme.amber;
+                                                width: 100%;
+                                                height: 100%;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        LineEdit {
+                                            width: 136px;
+                                            height: 29px;
+                                            font-size: 11px;
+                                            text <=> root.add_trigger;
+                                            placeholder-text: "trigger";
+                                            edited(v) => { root.add_trigger_changed(v); }
+                                        }
+                                        ComboBox {
+                                            width: 120px;
+                                            height: 29px;
+                                            model: ["AI command", "Local text", "Shell"];
+                                            current-index <=> root.add_kind;
+                                            selected(v) => {
+                                                if v == "AI command" { root.add_kind_changed(0); }
+                                                else if v == "Local text" { root.add_kind_changed(1); }
+                                                else { root.add_kind_changed(2); }
+                                            }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Button {
+                                            label: "Add command";
+                                            icon: "\u{e13d}";
+                                            kind: 1;
+                                            w: 128px;
+                                            clicked => { root.add_command(); }
+                                        }
+                                    }
+
+                                    TextEdit {
+                                        width: 100%;
+                                        height: 44px;
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                        text <=> root.add_body;
+                                        placeholder-text: root.add_placeholder;
+                                        edited(v) => { root.add_body_changed(v); }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            HorizontalLayout {
+                                height: 15px;
+                                padding-left: 9px;
+                                padding-right: 32px;
+                                spacing: 7px;
+                                Eyebrow { text: "COMMAND"; width: 94px; font-size: 8px; }
+                                Eyebrow { text: "TYPE"; width: 46px; font-size: 8px; }
+                                Eyebrow { text: "DETAIL"; horizontal-stretch: 1; font-size: 8px; }
+                            }
+
+                            Rectangle { height: 6px; background: transparent; }
+
+                            if root.command_count == 0 && root.search == "" : Card {
+                                height: 96px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Icon { glyph: "\u{e181}"; size: 17px; color: Theme.faint; }
+                                    Text {
+                                        text: "No commands yet";
+                                        font-family: "Inter";
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    Caption {
+                                        text: "Add an AI command with a prompt, or a local command with fixed text.";
+                                        font-size: 9px;
+                                        color: Theme.faint;
+                                    }
+                                }
+                            }
+
+                            if root.command_count == 0 && root.search != "" : Card {
+                                height: 96px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Icon { glyph: "\u{e151}"; size: 17px; color: Theme.faint; }
+                                    Text {
+                                        text: "No matches";
+                                        font-family: "Inter";
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    Caption {
+                                        text: "Try a different trigger, prompt, or replacement.";
+                                        font-size: 9px;
+                                        color: Theme.faint;
+                                    }
+                                }
+                            }
+
+                            for c in root.commands : VerticalLayout {
+                                spacing: 6px;
+                                CommandRow {
+                                    idx: c.idx;
+                                    trigger: c.trigger;
+                                    kind: c.kind;
+                                    preview: c.preview;
+                                    detail: c.detail;
+                                    detail-label: c.detail-label;
+                                    expanded: c.expanded;
+                                    toggle(i) => { root.toggle_command(i); }
+                                    remove(i) => { root.remove_command(i); }
+                                }
+                            }
+                        }
+
+                        // ============================================ SETTINGS
+                        if root.page == "Settings" : VerticalLayout {
+                            spacing: 0px;
+
+                            HorizontalLayout {
+                                height: 20px;
+                                spacing: 7px;
+                                Text {
+                                    text: "Preferences";
+                                    font-family: "Inter";
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    letter-spacing: -0.15px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "Behavior, updates, and the little details.";
+                                    font-family: "Inter";
+                                    font-size: 10px;
+                                    color: Theme.faint;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Chip { label: "LOCAL"; }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 66px;
+
+                                HorizontalLayout {
+                                    padding: 13px;
+                                    spacing: 11px;
+
+                                    Rectangle {
+                                        width: 30px;
+                                        height: 30px;
+                                        border-radius: 8px;
+                                        background: Theme.amber-tint;
+                                        border-width: 1px;
+                                        border-color: Theme.amber-line;
+                                        Mono {
+                                            text: root.prefix;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            color: Theme.amber;
+                                            width: 100%;
+                                            height: 100%;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        alignment: center;
+                                        Title { text: "Trigger prefix"; }
+                                        Caption {
+                                            text: "Personal workspace · type your text, then " + root.prefix + " to run a command.";
+                                            font-size: 9px;
+                                            color: Theme.muted;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                                    Chip { label: "RESERVED"; }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 122px;
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 7px;
+
+                                    HorizontalLayout {
+                                        height: 17px;
+                                        spacing: 8px;
+                                        Title { text: "AI behavior"; }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption { text: "Applies to AI commands"; color: Theme.faint; }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 9px;
+                                        FieldLabel { text: "Temperature"; width: 78px; }
+                                        Slider {
+                                            width: 190px;
+                                            minimum: 0.0;
+                                            maximum: 2.0;
+                                            step: 0.05;
+                                            value <=> root.temperature;
+                                            changed(v) => { root.temperature_changed(v); }
+                                        }
+                                        Rectangle {
+                                            width: 44px;
+                                            height: 21px;
+                                            border-radius: 6px;
+                                            background: Theme.well;
+                                            border-width: 1px;
+                                            border-color: Theme.line;
+                                            Mono {
+                                                text: root.temperature_label;
+                                                font-size: 8.5px;
+                                                color: Theme.amber;
+                                                width: 100%;
+                                                height: 100%;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption {
+                                            text: "Higher values write more freely.";
+                                            font-size: 8.5px;
+                                            color: Theme.faint;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 9px;
+                                        FieldLabel { text: "Typing delay"; width: 78px; }
+                                        Slider {
+                                            width: 190px;
+                                            minimum: 30.0;
+                                            maximum: 500.0;
+                                            step: 10.0;
+                                            value <=> root.key_delay;
+                                            changed(v) => { root.key_delay_changed(v); }
+                                        }
+                                        Rectangle {
+                                            width: 52px;
+                                            height: 21px;
+                                            border-radius: 6px;
+                                            background: Theme.well;
+                                            border-width: 1px;
+                                            border-color: Theme.line;
+                                            Mono {
+                                                text: root.key_delay_label;
+                                                font-size: 8.5px;
+                                                color: Theme.amber;
+                                                width: 100%;
+                                                height: 100%;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                        Caption {
+                                            text: "Pause between simulated keystrokes.";
+                                            font-size: 8.5px;
+                                            color: Theme.faint;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 98px;
+
+                                VerticalLayout {
+                                    padding: 13px;
+                                    spacing: 7px;
+
+                                    HorizontalLayout {
+                                        height: 17px;
+                                        spacing: 8px;
+                                        Title { text: "Updates"; }
+                                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 27px;
+                                        spacing: 8px;
+                                        Button {
+                                            label: "Check for updates";
+                                            icon: "\u{e145}";
+                                            w: 138px;
+                                            clicked => { root.check_updates(); }
+                                        }
+                                        Rectangle {
+                                            width: 5px;
+                                            height: 5px;
+                                            border-radius: 3px;
+                                            background: root.update_color;
+                                        }
+                                        Text {
+                                            text: root.update_status;
+                                            font-family: "Inter";
+                                            font-size: 9px;
+                                            color: root.update_color;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    Caption {
+                                        text: "Automatic updates connect once a Flick release feed is configured.";
+                                        font-size: 8.5px;
+                                        color: Theme.faint;
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 10px; background: transparent; }
+
+                            Card {
+                                height: 72px;
+
+                                HorizontalLayout {
+                                    padding: 13px;
+                                    spacing: 11px;
+
+                                    Rectangle {
+                                        width: 34px;
+                                        height: 34px;
+                                        border-radius: 9px;
+                                        background: Theme.surface-2;
+                                        border-width: 1px;
+                                        border-color: Theme.line-2;
+                                        Image {
+                                            source: @image-url("../../assets/flick-logo.png");
+                                            width: 20px;
+                                            height: 20px;
+                                            image-fit: contain;
+                                            colorize: Theme.amber;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        alignment: center;
+                                        Text {
+                                            text: "Flick";
+                                            font-family: "Inter";
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                        }
+                                        Caption {
+                                            text: "Version " + root.version + " · Rewrite text anywhere on Windows.";
+                                            font-size: 9px;
+                                            color: Theme.muted;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                                    Button {
+                                        label: "Quit Flick";
+                                        icon: "\u{e140}";
+                                        kind: 3;
+                                        w: 102px;
+                                        clicked => { root.quit(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.toast_visible : Toast {
+        x: (root.width - self.width) / 2;
+        y: root.height - 72px;
+        title: root.toast_title;
+        body: root.toast_body;
+        kind: root.toast_kind;
+    }
+}
